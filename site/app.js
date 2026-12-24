@@ -321,7 +321,7 @@ function development() {
     ['gravity', 600, 9000, 100],
     ['drift', 0, 0.2, 0.005],
     ['staining', 0, 30, 1],
-    ['retention', 0, 0.3, 0.001],
+    ['retention', 0, 3, 0.001],
     ['aging', 1, 30, 1],
     ['delay', 0, 500, 10],
     ['build', 10, 2000, 10],
@@ -330,11 +330,14 @@ function development() {
     label.innerHTML = '<span></span><input type="range">';
     const input = label.lastChild;
     Object.assign(input, { min, max, step, value: settings[name] });
+    const showValue = () => {
+      label.firstChild.textContent = name + ' ' + settings[name];
+    };
     input.oninput = () => {
       settings[name] = +input.value;
-      label.firstChild.textContent = name + ' ' + input.value;
+      showValue();
     };
-    input.oninput();
+    showValue();
     panel.append(label);
   }
   for (const action of [

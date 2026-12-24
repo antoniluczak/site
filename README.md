@@ -1,15 +1,61 @@
 # Antoni Łuczak
 
-## Upload to the VPS
+## Publish from GitHub
 
-1. Back up your current web folder. Extract `portfolio-vps.zip` locally.
-2. Copy the extracted files **and subdirectories** into the directory that already contains your homepage. Replace `index.html`. The new `index.html` must sit at the same level as the old one.
-3. Keep your existing PDFs there. The teaching links still point to files on `mikomath.org/~aluczak/`. The ZIP only contains the website.
-4. Refresh the browser. Check the homepage, open Teaching materials, and refresh a numbered page to test direct access.
+Keep the Git checkout and backups **outside the web root**. The public directory only needs the release files, your PDFs and any other intentionally public assets. In these examples `$HOME/public_html` is a placeholder for the directory that currently serves `https://mikomath.org/~aluczak/`. Check the actual path before copying anything. Use the account that owns the site.
 
-No VPS startup command, Node installation, database or rewrite rules are required. The server needs its normal static file support, including directory indexes (`about/` serves `about/index.html`) and a JavaScript MIME type such as `text/javascript` for `.js`. The visitor's browser runs the simulation. Without JavaScript, the static text and links still work. Allow same-origin scripts and fonts if you have a restrictive content security policy.
+### First deployment on the VPS
 
-The upload ZIP excludes the development panel. After the development setup below, run `npm run release` locally to rebuild all pages and create a fresh ZIP. The authoring files and tests stay off the server.
+The VPS needs Git, Python 3 and unzip for publishing. It serves ordinary static files. No running application process, Node installation, database or rewrite rules are required. The web server should serve directory indexes and JavaScript modules with a JavaScript MIME type.
+
+1. Back up the current directory, including hidden files. Check that the backup contains the old homepage, PDFs and any server configuration. Keep a second copy off the VPS.
+
+    ```sh
+    WEB="$HOME/public_html"
+    mkdir -p "$HOME/site-backups"
+    cp -a "$WEB" "$HOME/site-backups/before-portfolio-$(date +%Y%m%d-%H%M%S)"
+    ```
+
+2. Clone into a separate directory and inspect the release contents before publishing.
+
+    ```sh
+    git clone https://github.com/antoniluczak/site.git "$HOME/portfolio-src"
+    cd "$HOME/portfolio-src" && python3 release.py && unzip -l portfolio-vps.zip
+    ```
+
+3. Check for filename conflicts. Keep the existing PDFs in place, including the original filenames and case. Move obsolete HTML, CSS and scripts that are no longer needed out of the web root once backed up. Preserve any required server configuration. If an old index file has priority over `index.html`, move it to the backup area.
+
+    ```sh
+    cd "$HOME/portfolio-src" && unzip -o portfolio-vps.zip -d "$WEB"
+    ```
+
+4. Refresh the homepage. Test a direct load of `/~aluczak/teaching-2/`, a PDF link and a return to the homepage. Shift+D should do nothing in production. The ZIP strips the development code. Serving the checkout directly would expose the development panel.
+
+### Subsequent updates
+
+**Locally**, edit `build.mjs` for page content, `teaching.json` for the teaching list or `site/metal.js` for simulation settings. Run `npm ci` once after cloning and again if the lockfile changes. Rebuild and preview with `npm run build && npm start`. After testing, stop the preview with Ctrl+C and commit the source and generated site together.
+
+```sh
+git add build.mjs teaching.json site/
+git diff --cached --stat
+git commit -m "feat: update teaching materials"
+git push origin main
+```
+
+Upload any new PDF separately to the existing public directory before publishing the links. For example, run `scp fp2.pdf aluczak@your-vps:public_html/` with your own SSH host and path. The current generator links to PDFs at `https://mikomath.org/~aluczak/`.
+
+**On the VPS**, run the following after each push. Adjust the destination once to match your server.
+
+```sh
+cd "$HOME/portfolio-src" &&
+  git pull --ff-only origin main &&
+  python3 release.py &&
+  unzip -o portfolio-vps.zip -d "$HOME/public_html"
+```
+
+The Python script packages the committed `site/` without the development UI. The ZIP is generated locally on the VPS and ignored by Git. Extraction overwrites matching files and leaves unrelated files alone. If a route disappears, remove its obsolete generated HTML separately after checking for other files. Avoid a blanket sync with deletion because the teaching PDFs live outside Git. To roll back a later update, revert the offending commit locally, push and repeat the same deployment. For the original site, restore the verified backup.
+
+For manual deployment without Git on the VPS, run `npm run release` locally and upload the extracted **contents** of `portfolio-vps.zip`, including subdirectories.
 
 ## Optional local preview
 
@@ -21,9 +67,27 @@ Open http://localhost:3000/ in a browser. The generated site is included. No pac
 
 ## Try it
 
-Follow Teaching materials, try Next, then click the name. The letters fall and a small fraction stays. Use Shift+D to toggle the development panel and Escape to close it. Visit 30 shows severe wear. Almost full and Reveal test the final coverage threshold. Choose Overflow to see material cover the page. Close the panel after Reveal or Overflow, then activate the white refresh_ lettering inside the pile. Reset clears local wear, wall marks and sediment. Aging scales the wear from destroyed material and the simulated month increment. Times are milliseconds. Sliders last until reload. The packaging script removes the panel and shortcut from the upload ZIP.
+Follow Teaching materials, try Next, then click the name. The letters fall and a small fraction stays. Use Shift+D to toggle the development panel and Escape to close it. Visit 30 shows severe wear. Almost full and Reveal test the final coverage threshold. Choose Overflow to see material cover the page. Close the panel after Reveal or Overflow, then activate the white “you must be really bored” lettering inside the pile. Reset clears local wear, wall marks and sediment. Aging scales the wear from destroyed material and the simulated month increment. Times are milliseconds. Sliders last until reload. The packaging script removes the panel and shortcut from the upload ZIP.
 
-The simulation uses the current browser origin's local storage key aluczak.metal.v3. A new tab session without the session marker or a gap over 30 minutes at load counts as a visit. Normal route changes contribute destroyed material separately. The seed and cumulative wear reconstruct each name cell. Reloading during drainage completes cleanup. Multiple tabs can overwrite each other's state.
+### Browser state and rust
+
+The simulation saves JSON in `localStorage` under `aluczak.metal.v3`. It includes a random seed, timestamps, visit and wear counters, residual corrosion, the wall map, pile depths, surface colors and cleanup state. Buried layers are reconstructed from their depths. Falling particles and slider values are temporary. Each browser profile and origin (scheme, host and port) has its own state. Paths on the same origin share storage. Nothing is sent to GitHub or the VPS. Concurrent tabs can overwrite each other's changes.
+
+The same key in `sessionStorage` marks the current tab session. At load, a missing marker or a gap of more than 30 minutes since the last save adds a visit. Elapsed days are updated at load. Internal navigation adds wear through destroyed text. A normal refresh does not reset anything.
+
+In `site/metal.js`, `wear()` reconstructs rust from the saved seed, character position and pixel coordinates. Coarse 3 × 3 patches give neighboring pixels similar wear. Finer variation and extra edge wear break up the patches. Each additional visit adds 0.025 to the age factor, time adds 0.046 times the square root of elapsed days, and destroyed cells add up to 0.13. Body text receives 73% of the age contribution applied to the name. Reclaimed grains can bring their own wear. The tint shifts toward brown past 0.38 wear, and some pixels above 0.62 develop flakes. The background marks are a separate effect.
+
+- **Clean up** or the buried **you must be really bored** link drains the pile and clears the wall. It keeps the seed and a small rust residue.
+- **Shift+D → Reset** in the development version starts fresh with a new seed. Slider changes last until reload.
+- **Production** users can close all tabs for the site, then clear site data for that origin in browser settings. This can affect other pages and sessions on the same host. For a targeted reset, close other portfolio tabs and run this in the console of the open portfolio page. This removes the two simulation keys after the page makes its final save.
+
+```js
+window.addEventListener('pagehide', () => {
+  localStorage.removeItem('aluczak.metal.v3');
+  sessionStorage.removeItem('aluczak.metal.v3');
+}, { once: true });
+location.reload();
+```
 
 ## Development setup and formatting
 
@@ -76,8 +140,6 @@ Use the PDF filename without the extension. For example, `fp2` links to `https:/
 
 Run `npm run build` to preview the changes locally, or `npm run release` to rebuild and package them for upload. The generator groups the entries four at a time, updates the counters and links, reserves space for the tallest page and removes obsolete local pages. If the archive shrinks, remove obsolete numbered pages from the VPS too. Uploading a ZIP over existing files leaves old files in place.
 
-The existing publication and all 13 teaching files responded with PDF data during the original check. Dates follow the source, including January 2023 for Małe Twierdzenie Fermata. Honors awaits real entries. Confirm the biography and social accounts before publication. Discord blocked the automated check of the original link.
-
 ## Project structure
 
 | File | Purpose |
@@ -105,10 +167,14 @@ Use Shift+D to experiment. To keep a change across reloads, edit `settings` near
 | `gravity` | 3600 | Larger values make ash fall faster. |
 | `drift` | 0.075 | Maximum sideways drift per pixel fallen. Set to 0 for vertical paths. |
 | `staining` | 1 | Contact count added per pass. Use 0 to stop adding marks or 15 to preview aging quickly. |
-| `retention` | 0.018 | Base fraction of released material kept on the floor. Try 0.1 to see deposits grow faster. |
+| `retention` | 0.018 | Deposits per released pixel. Try 0.1 for faster growth or 1.018 for a stress test. |
 | `aging` | 1 | Multiplies wear from material released and the simulated month increment. |
 | `delay` | 200 | Milliseconds before reconstruction begins. |
 | `build` | 1000 | Milliseconds over which new cells appear at random. |
+
+### Testing retention
+
+Use Shift+D and set retention **before** following a link. The value is sampled as the outgoing text breaks up. At 0.018 a clean pixel has a 1.8% chance of leaving a grain. At 1.018 each pixel always deposits one grain and has the same 1.8% chance of leaving a second. Rust increases the fractional chance by up to 45%. Reconstruction reclaims some grains, with the reuse chance capped at 0.288% per incoming pixel. Compare the settled count after following the same links and waiting for reconstruction each time. Reloading, adding a visit and the preset pile previews do not simulate ordinary navigation.
 
 ### Ash and the wall
 
@@ -127,7 +193,7 @@ Edit the `pile` object near the top of `site/metal.js`. Positions use CSS pixels
 | `spread` | 120 | Width of the local scatter around each impact. Larger values spread debris farther from the source. |
 | `scatter` | 0.25 | Fraction that scatters across the entire floor. The rest falls near the outgoing text. |
 | `roughness` | 3 | Maximum local step before grains roll to a neighboring column. Increase for a more jagged surface. Use a positive integer. |
-| `clearance` | 32 | Gap below the main text area to the baseline of `refresh_`. Smaller values move the word higher and delay discovery. |
+| `clearance` | 32 | Gap below the main text area to the baseline of the cleanup message. Smaller values move the word higher and delay discovery. |
 | `minimumRise` | 44 | Minimum distance of the baseline above the floor on short screens. |
 | `skin` | 8 | Number of surface cells whose individual colors are retained per column. |
 

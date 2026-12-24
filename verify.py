@@ -165,6 +165,25 @@ with sync_playwright() as playwright:
         assert fallback.locator("li").count() == 4
         fallback.close()
         print("passed", host)
+    # Compare identical transitions from an empty pile. Opening the panel
+    # must preserve the configured value, including accelerated test rates.
+    for rate in [0, 0.018, 1.018, 2.018]:
+        test = browser.new_page(reduced_motion="reduce")
+        test.goto("http://localhost:3000/")
+        test.wait_for_selector(".on")
+        test.evaluate("async r => (await import('/metal.js')).settings.retention = r", rate)
+        test.keyboard.press("Shift+D")
+        assert test.evaluate("async () => (await import('/metal.js')).settings.retention") == rate
+        test.get_by_text("Teaching materials", exact=True).click()
+        test.wait_for_selector(".courses")
+        result = test.evaluate('JSON.parse(localStorage["aluczak.metal.v3"])')
+        settled = sum(result["depths"])
+        if rate == 0:
+            assert settled == 0
+        else:
+            assert abs(settled / result["lost"] - rate) < 0.04, (rate, settled)
+        test.close()
+
     # Build traces from the actual title underline. Then change margins,
     # trigger wrapping and emulate a desktop zoom without consuming material.
     screen = context.new_page()

@@ -6,7 +6,7 @@ export const settings = {
   gravity: 3600,
   drift: 0.075,
   staining: 1,
-  retention: 1.018,
+  retention: 0.018,
   aging: 1,
   delay: 200,
   build: 1000,
@@ -249,9 +249,11 @@ function reclaim() {
 }
 
 export function construct(cells, now) {
+  // Faster deposition should not also accelerate removal during reconstruction.
+  const reuseChance = Math.min(settings.retention, 0.018) * 0.16;
   for (const p of cells) {
     p.start = reduced.matches ? 0 : now + settings.delay + random() * settings.build;
-    if (random() < settings.retention * 0.16) p.reused = reclaim();
+    if (random() < reuseChance) p.reused = reclaim();
     wear(p);
   }
 }
@@ -286,10 +288,15 @@ const ashColors = new Uint32Array(
 
 export function release(cells, now) {
   record.lost += cells.length * settings.aging;
+  // Each whole unit adds one guaranteed deposit. Apply the rust bonus
+  // only to the fractional chance, keeping the response monotonic.
+  const retention = Math.max(0, settings.retention);
+  const guaranteed = Math.floor(retention);
+  const chance = retention - guaranteed;
   for (const p of cells) {
     if (p.start > now || p.x < 0 || p.x >= width) continue;
     p.color = ashColors[p.d > 0.58 ? 2 : p.base === 2 || random() < 0.3 ? 1 : 0];
-    p.keep = random() < settings.retention * (1 + 0.45 * p.d);
+    p.keep = guaranteed + Number(random() < chance * (1 + 0.45 * p.d));
     p.ink = random() < (p.group === 'strip' ? 0.22 : 0.055) ? settings.staining : 0;
     p.slope = (random() - 0.5) * 2 * settings.drift;
     p.drag = 0.35 + random() ** 2 * 1.9;
@@ -303,7 +310,8 @@ export function release(cells, now) {
 
 function settle(p, distance) {
   if (p.ink && distance > 0) trace(p.x, p.y, distance, p.slope, p.ink);
-  if (p.keep) deposit(p.x + Math.max(0, distance) * p.slope, p.d);
+  const x = p.x + Math.max(0, distance) * p.slope;
+  for (let i = 0; i < p.keep; i++) deposit(x, p.d);
 }
 
 // Write grains into one reusable raster instead of submitting thousands
