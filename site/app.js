@@ -1,7 +1,6 @@
 import atlas from './atlas.js';
 import {
   resize,
-  reduced,
   finishFlight,
   save,
   wear,
@@ -40,14 +39,12 @@ function present() {
 
 function watchDensity() {
   const ratio = window.devicePixelRatio || 1;
-  if (ratio !== layoutDensity) reflow();
+  sizeDisplay();
+  schedule();
   matchMedia(`(resolution: ${ratio}dppx)`).addEventListener('change', watchDensity, { once: true });
 }
 
 const main = document.querySelector('main');
-let layoutDensity = window.devicePixelRatio || 1;
-let layoutTop = 0;
-let reflowTimer;
 let cells = [],
   pending = 0,
   hover,
@@ -101,7 +98,6 @@ function measure(transition = false) {
   display.style.width = `${w}px`;
   display.style.height = `${h}px`;
   sizeDisplay();
-  layoutTop = Math.round(main.querySelector('h1').getBoundingClientRect().top + scrollY);
   resize(w, h);
   const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
   const range = new Range(),
@@ -152,52 +148,17 @@ function measure(transition = false) {
   return result;
 }
 
-// Keep the old shapes anchored to the heading while the viewport changes.
-// Only a different layout or zoom level needs new material. Adjacent integer
-// grid origins can differ by one pixel when centering an odd-width line.
+// A resize only moves glyphs. Preserve wear and any navigation animation
+// still in progress when the same cells wrap onto different lines.
 function reflow() {
-  clearTimeout(reflowTimer);
-  const oldCenter = Math.floor(canvas.width / 2);
-  const oldTop = layoutTop;
   const next = measure();
-  const dx = Math.floor(canvas.width / 2) - oldCenter;
-  const dy = layoutTop - oldTop;
-  for (const p of cells) {
-    p.x += dx;
-    p.y += dy;
-  }
-  const density = window.devicePixelRatio || 1;
-  const changed =
-    density !== layoutDensity ||
-    cells.length !== next.length ||
-    cells.some((p, i) => Math.abs(p.x - next[i].x) > 1 || Math.abs(p.y - next[i].y) > 1);
-  if (reduced.matches && changed) {
-    layoutDensity = density;
-    cells = next;
-  } else if (!changed) {
-    // Retain original wear, reclaimed metal and any ongoing construction.
-    cells.forEach((p, i) => {
-      p.x = next[i].x;
-      p.y = next[i].y;
+  if (cells.length === next.length) {
+    cells.forEach((cell, index) => {
+      cell.x = next[index].x;
+      cell.y = next[index].y;
     });
   } else {
-    // One transition per resize gesture, even when crossing several breakpoints.
-    reflowTimer = setTimeout(() => {
-      const now = performance.now();
-      release(
-        cells.filter((p) => !p.name),
-        now,
-        true,
-      );
-      construct(
-        next.filter((p) => !p.name),
-        now,
-        true,
-      );
-      cells = next;
-      layoutDensity = density;
-      schedule();
-    }, 85);
+    cells = next;
   }
   schedule();
 }
@@ -238,8 +199,6 @@ async function navigate(url, historyMove = false) {
     location.assign(url);
     return;
   }
-  clearTimeout(reflowTimer);
-  layoutDensity = window.devicePixelRatio || 1;
   const previous = cells;
   if (!historyMove) history.pushState(null, '', url);
   document.title = doc.title;

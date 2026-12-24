@@ -204,8 +204,9 @@ with sync_playwright() as playwright:
             "Emulation.setDeviceMetricsOverride",
             dict(width=width, height=800, deviceScaleFactor=scale, mobile=False),
         )
-        screen.wait_for_function("log.length >= 6")
-        screen.wait_for_timeout(1450)
+        screen.wait_for_function("log.length > 0")
+        screen.wait_for_timeout(350)
+        assert screen.evaluate("log.length < 6"), "Resizing started an animation"
         after = screen.evaluate('JSON.parse(localStorage["aluczak.metal.v3"])')
         for key in ["wall", "lost", "depths", "layers"]:
             assert before[key] == after[key], key
