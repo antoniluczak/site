@@ -2,6 +2,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "release": "npm run build && python3 release.py",
     "start": "python3 -m http.server 3000 --bind 0.0.0.0 --directory site",
     "format": "prettier --write \"*.mjs\" \"*.json\" \"site/**/*.{js,css,html}\" && python3 -m ruff format .",
     "format:check": "prettier --check \"*.mjs\" \"*.json\" \"site/**/*.{js,css,html}\" && python3 -m ruff format --check ."

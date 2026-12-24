@@ -9,7 +9,7 @@
 
 No VPS startup command, Node installation, database or rewrite rules are required. The server needs its normal static file support, including directory indexes (`about/` serves `about/index.html`) and a JavaScript MIME type such as `text/javascript` for `.js`. The visitor's browser runs the simulation. Without JavaScript, the static text and links still work. Allow same-origin scripts and fonts if you have a restrictive content security policy.
 
-The upload ZIP excludes the development panel. To create a fresh ZIP after editing, run `python3 release.py` **locally** from the project directory. After the development setup below, run `node build.mjs` first only if you changed the content generator or glyphs. The authoring files and tests stay off the server.
+The upload ZIP excludes the development panel. After the development setup below, run `npm run release` locally to rebuild all pages and create a fresh ZIP. The authoring files and tests stay off the server.
 
 ## Optional local preview
 
@@ -57,16 +57,24 @@ Open `build.mjs`, change the source, then run `node build.mjs` from the portfoli
 | Section labels and headings | `sections` values. Keep the keys for the existing URLs. |
 | Biography, publication, honors and contacts | `pages.about`, `pages.honors` and `pages.profiles` |
 | MIKO link | `miko` |
-| Teaching archive | `courses`, in display order, newest first |
 | Entries per page | `perPage`, currently 4 |
 
-For example, add a lecture to the beginning of `courses` by inserting a row like this one. Replace all four fields with the real details.
+### Teaching materials
 
-```js
-['Lecture title','filename','January 2026','Venue'],
+Edit only [teaching.json](teaching.json). Copy an entry to the top of the list for a new lecture, keeping a comma between entries. The display order matches the file.
+
+```json
+{
+  "title": "Ciało na p^2 elementach",
+  "file": "fp2",
+  "date": "April 2025",
+  "venue": "MIKO"
+}
 ```
 
-The second field is the file name without the PDF extension. The generator adds the MIKO base URL and extension. For another host, edit the URL template in `courseEntry()`. Documents load when clicked. The builder calculates the page count, links and reserved list height. If you reduce the number of pages, remove obsolete generated teaching directories before deployment.
+Use the PDF filename without the extension. For example, `fp2` links to `https://mikomath.org/~aluczak/fp2.pdf`.
+
+Run `npm run build` to preview the changes locally, or `npm run release` to rebuild and package them for upload. The generator groups the entries four at a time, updates the counters and links, reserves space for the tallest page and removes obsolete local pages. If the archive shrinks, remove obsolete numbered pages from the VPS too. Uploading a ZIP over existing files leaves old files in place.
 
 The existing publication and all 13 teaching files responded with PDF data during the original check. Dates follow the source, including January 2023 for Małe Twierdzenie Fermata. Honors awaits real entries. Confirm the biography and social accounts before publication. Discord blocked the automated check of the original link.
 
@@ -74,6 +82,7 @@ The existing publication and all 13 teaching files responded with PDF data durin
 
 | File | Purpose |
 | --- | --- |
+| `teaching.json` | All teaching materials in display order. |
 | `build.mjs` | Content and static HTML generator. Run with Node.js. |
 | `site/index.html`, `site/*/index.html` | Generated pages. The links work with JavaScript disabled. |
 | `site/style.css` | Layout, typography, underlines, mobile rules and developer panel. Change the main width in `main`, list spacing in `--item-gap`, and navigation spacing in `.pager`. |

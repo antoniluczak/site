@@ -1,4 +1,11 @@
-import { writeFileSync, mkdirSync } from 'node:fs';
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmdirSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { format, resolveConfig } from 'prettier';
 import atlas from './site/atlas.js';
 
@@ -7,21 +14,7 @@ async function writeFormatted(file, source) {
   writeFileSync(file, await format(source, { ...config, filepath: file }));
 }
 
-const courses = [
-  ['Ciało na p^2 elementach', 'fp2', 'April 2025', 'MIKO'],
-  ['Geometria w teorii liczb', 'geotl', 'December 2024', 'MIKO'],
-  ['Fermat, Euler i Rzędy', 'euler', 'June 2024', 'OMJ camp, OM level'],
-  ['Kąty w Okręgach', 'katy', 'June 2024', 'OMJ camp, OM level'],
-  ['Równania diofantyczne', 'diofantyki', 'April 2024', 'MIKO'],
-  ['Inwolucje', 'inwolucje', 'April 2024', 'MIKO'],
-  ['Chińskie Twierdzenie o Resztach', 'CRT', 'January 2024', 'Poręba Wielka'],
-  ['Funkcje arytmetyczne', 'sploty', 'January 2024', 'MIKO'],
-  ['Trójliść (aka Kleiner, Puma)', 'trójliść', 'December 2023', 'MIKO'],
-  ['Okrąg Wpisany i Środki Łuków', 'hiperbola', 'December 2023', 'Hiperbola math circle'],
-  ['Nierówności w Teorii Liczb', 'Nierówności_w_Teorii_Liczb', 'November 2023', 'Poręba Wielka'],
-  ['Rzędy, Generatory i nie tylko', 'Wykładniki_TL', 'September 2023', 'Poręba Wielka'],
-  ['Małe Twierdzenie Fermata', 'hiperbola_2', 'January 2023', 'Hiperbola math circle'],
-];
+const courses = JSON.parse(readFileSync('teaching.json', 'utf8'));
 
 const sections = {
   about: 'About',
@@ -61,18 +54,18 @@ const pages = {
 };
 
 const perPage = 4;
-const count = Math.ceil(courses.length / perPage);
+const count = Math.max(1, Math.ceil(courses.length / perPage));
 const slices = Array.from({ length: count }, (_, i) =>
   courses.slice(i * perPage, (i + 1) * perPage),
 );
 const teachingPath = (index) => (index ? 'teaching-' + (index + 1) : 'teaching');
 
-function courseEntry([title, file, date, place]) {
+function courseEntry({ title, file, date, venue }) {
   const url = `https://mikomath.org/~aluczak/${encodeURIComponent(file)}.pdf`;
   return `
     <li>
       <a href="${url}">${title}</a>
-      <small>${date} – ${place}</small>
+      <small>${date} – ${venue}</small>
     </li>
   `;
 }
@@ -114,7 +107,7 @@ for (let w = 180; w <= 600; w++) {
   const rows = Math.max(
     ...slices.map((entries) =>
       entries.reduce(
-        (n, [title, , date, venue]) => n + lines(title, w) + lines(date + ' – ' + venue, w),
+        (n, { title, date, venue }) => n + lines(title, w) + lines(date + ' – ' + venue, w),
         0,
       ),
     ),
@@ -171,4 +164,20 @@ for (const [path, body] of Object.entries(pages)) {
       </body>
     </html>`,
   );
+}
+
+// Remove obsolete archive pages when the list shrinks. Keep unrelated files.
+for (const dir of readdirSync('site', { withFileTypes: true })) {
+  if (!dir.isDirectory() || !/^teaching-[1-9]\d*$/.test(dir.name) || dir.name in pages) continue;
+
+  const folder = `site/${dir.name}`;
+  if (!readdirSync(folder).includes('index.html')) continue;
+
+  const file = folder + '/index.html';
+  const html = readFileSync(file, 'utf8');
+  if (!html.includes('<ul class="courses"') || !html.includes('aria-label="Teaching pages"'))
+    continue;
+
+  unlinkSync(file);
+  if (!readdirSync(folder).length) rmdirSync(folder);
 }

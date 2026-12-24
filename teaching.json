@@ -1,0 +1,80 @@
+[
+  {
+    "title": "Ciało na p^2 elementach",
+    "file": "fp2",
+    "date": "April 2025",
+    "venue": "MIKO"
+  },
+  {
+    "title": "Geometria w teorii liczb",
+    "file": "geotl",
+    "date": "December 2024",
+    "venue": "MIKO"
+  },
+  {
+    "title": "Fermat, Euler i Rzędy",
+    "file": "euler",
+    "date": "June 2024",
+    "venue": "OMJ camp, OM level"
+  },
+  {
+    "title": "Kąty w Okręgach",
+    "file": "katy",
+    "date": "June 2024",
+    "venue": "OMJ camp, OM level"
+  },
+  {
+    "title": "Równania diofantyczne",
+    "file": "diofantyki",
+    "date": "April 2024",
+    "venue": "MIKO"
+  },
+  {
+    "title": "Inwolucje",
+    "file": "inwolucje",
+    "date": "April 2024",
+    "venue": "MIKO"
+  },
+  {
+    "title": "Chińskie Twierdzenie o Resztach",
+    "file": "CRT",
+    "date": "January 2024",
+    "venue": "Poręba Wielka"
+  },
+  {
+    "title": "Funkcje arytmetyczne",
+    "file": "sploty",
+    "date": "January 2024",
+    "venue": "MIKO"
+  },
+  {
+    "title": "Trójliść (aka Kleiner, Puma)",
+    "file": "trójliść",
+    "date": "December 2023",
+    "venue": "MIKO"
+  },
+  {
+    "title": "Okrąg Wpisany i Środki Łuków",
+    "file": "hiperbola",
+    "date": "December 2023",
+    "venue": "Hiperbola math circle"
+  },
+  {
+    "title": "Nierówności w Teorii Liczb",
+    "file": "Nierówności_w_Teorii_Liczb",
+    "date": "November 2023",
+    "venue": "Poręba Wielka"
+  },
+  {
+    "title": "Rzędy, Generatory i nie tylko",
+    "file": "Wykładniki_TL",
+    "date": "September 2023",
+    "venue": "Poręba Wielka"
+  },
+  {
+    "title": "Małe Twierdzenie Fermata",
+    "file": "hiperbola_2",
+    "date": "January 2023",
+    "venue": "Hiperbola math circle"
+  }
+]
