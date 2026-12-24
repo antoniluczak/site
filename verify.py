@@ -50,6 +50,18 @@ with sync_playwright() as p:
   t.keyboard.press('Shift+D')
   click('Almost full')
   assert not t.locator('.clue').count()
+  # A zoom cycle must preserve every column and cannot complete the clue.
+  before=state()
+  for w,h in [(513,420),(1537,860),(321,650),(320,650)]*2:
+   t.set_viewport_size({'width':w,'height':h})
+   t.wait_for_function("document.querySelector('canvas').width===document.documentElement.clientWidth")
+   assert not t.locator('.clue').count()
+  t.reload();t.wait_for_selector('.on')
+  assert not t.locator('.clue').count()
+  after=state()
+  for key in ['depths','layers','unlocked','clueHeight']:
+   assert before[key]==after[key],key
+  t.keyboard.press('Shift+D')
   click('Reveal')
   assert t.locator('.clue').count()
   click('Overflow')

@@ -31,7 +31,17 @@ loadWall(record.wall)
 delete record.wall
 let width=0,height=0,flight=[],drain=0,button,pattern=[],left,right,margin
 const layers=()=>record.layers
-const level=i=>layers()[i]?.length||0
+// World column zero is the page center. Changing the viewport only changes
+// this translation. Hidden columns survive zoom, resize and reload.
+const center=w=>Math.floor(w/2)
+const column=x=>layers()[x-center(width)+center(layers().length)]
+const level=x=>column(x)?.length||0
+function growFloor(){
+ const old=layers()
+ if(width<=old.length)return
+ const offset=center(width)-center(old.length)
+ record.layers=Array.from({length:width},(_,i)=>old[i-offset]??[])
+}
 const clamp=x=>Math.min(1,Math.max(0,x))
 export function finishFlight(){
  for(const g of flight)settle(g)
@@ -43,15 +53,19 @@ export function save(){
  try{localStorage.setItem(key,JSON.stringify({...record,wall:saveWall(),depths:layers().map(c=>c.length),layers:layers().map(c=>c.slice(-pile.skin))}))}catch{}
 }
 export function resize(w,h){
- const old=layers()
- width=w;height=h
- if(w!==old.length){
-  record.layers=Array.from({length:w},(_,i)=>old.length?[...old[Math.floor(i*old.length/w)]]:[])
+ const dx=center(w)-center(width)
+ if(dx)for(const g of flight){
+  g.x+=dx
+  for(const p of g.points)p.x+=dx
  }
+ width=w;height=h
+ if(!layers().length)growFloor()
  // Use the common layout bottom, accounting for lists that wrap on phones.
  const main=document.querySelector('main')
  const layoutBottom=Math.max(main.offsetHeight-70,parseFloat(getComputedStyle(main).paddingTop)+484)
- baseline=Math.max(pile.minimumRise,Math.round(h-layoutBottom-pile.clearance))
+ // Fix the clue's support height for the cycle. A shorter viewport must
+ // never unlock it, or add material to preserve an existing unlock.
+ baseline=record.clueHeight??Math.max(pile.minimumRise,Math.round(h-layoutBottom-pile.clearance))
  const word='refresh_'
  let x=Math.floor((w-[...word].reduce((n,c)=>n+atlas[c][0],0))/2)
  left=x-1;pattern=[];margin=new Map()
@@ -64,17 +78,17 @@ export function resize(w,h){
   x+=advance
  }
  right=x
- // On reflow a discovered word stays inside the existing pile. Never grow
- // individual supporting columns just to fit the shape of the letters.
- if(record.unlocked){
-  const supported=Math.min(...[...margin].map(([i,n])=>level(i)-n))
-  if(supported<4){
-   const boost=4-supported
-   for(const col of layers())for(let j=0;j<boost;j++)col.push(.55)
+ if(record.clueHeight===undefined){
+  if(record.unlocked){
+   const support=Math.min(...[...margin].map(([i,n])=>level(i)-n))
+   baseline=Math.max(4,Math.min(baseline,support))
   }
-  baseline=Math.min(baseline,Math.max(4,supported))
+  record.clueHeight=baseline
  }
  check()
+}
+function visibleBaseline(){
+ return record.unlocked?Math.min(baseline,height-24):baseline
 }
 function fill(action){
  // Use the real settling rules for previews, including the uneven crest.
@@ -88,7 +102,7 @@ function fill(action){
  }
  if(action==='Almost full'){
   const [x,n]=[...margin].find(([,v])=>v===12)
-  layers()[x].length=baseline+n-1
+  column(x).length=baseline+n-1
  }
 }
 function check(){
@@ -101,7 +115,7 @@ function check(){
    button.onclick=cleanup
    document.body.append(button)
   }
-  Object.assign(button.style,{left:left+'px',top:height-baseline-15+'px',width:right-left+'px',height:'20px'})
+  Object.assign(button.style,{left:left+'px',top:height-visibleBaseline()-15+'px',width:right-left+'px',height:'20px'})
  }else{button?.remove();button=null}
 }
 function noise(x,y){
@@ -131,7 +145,7 @@ function reclaim(){
  if(record.unlocked||drain)return
  for(let k=0;k<8;k++){
   const i=Math.floor(random()*width)
-  if(level(i)&&random()>layers()[i].at(-1)*.8)return layers()[i].pop()
+  if(level(i)&&random()>column(i).at(-1)*.8)return column(i).pop()
  }
 }
 export function construct(cells,now){
@@ -154,7 +168,8 @@ function deposit(x,d){
   else if(x-dir>=0 && x-dir<width && level(x-dir)+step<level(x))x-=dir
   else break
  }
- const col=layers()[x]
+ if(!column(x))growFloor()
+ const col=column(x)
  if(col.length>=height)return
  col.push(Math.max(.12,d))
 }
@@ -246,8 +261,8 @@ export function sediment(ctx,now){
   return [Math.round(x+(width/2-x)*pull**2),height-h+Math.round(pull**4*(h+12))]
  }
  for(let x=0;x<width;x++){
-  const col=layers()[x]
-  if(!col.length)continue
+  const col=column(x)
+  if(!col?.length)continue
   const core=Math.max(0,col.length-pile.skin)
   if(core){
    ctx.fillStyle='#302923'
@@ -267,8 +282,9 @@ export function sediment(ctx,now){
   }
  }
  ctx.fillStyle='white'
- for(const [i,dy] of pattern)if(level(i)>=baseline+dy){
-  const [px,py]=project(i,baseline+dy)
+ const reveal=visibleBaseline()
+ for(const [i,dy] of pattern)if(level(i)>=reveal+dy){
+  const [px,py]=project(i,reveal+dy)
   ctx.fillRect(px,py,1,1)
  }
 }

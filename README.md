@@ -102,7 +102,7 @@ Edit the `pile` object near the top of `site/metal.js`. Positions use CSS pixels
 | `minimumRise` | 44 | Minimum distance of the baseline above the floor on short screens. |
 | `skin` | 8 | Number of surface cells whose individual colors are retained per column. |
 
-`deposit()` uses the impact position and neighboring column heights. The word has no influence on where particles land. `resize()` positions it, and `check()` enables the button once all strokes have a dark surround. `sediment()` paints the growing pile over the page and handles the 950ms cleanup animation. The pile can reach the full canvas height. If an earlier saved surface looks too smooth, use Reset for a fresh start. This clears the current browser's wear and pile.
+`deposit()` uses the impact position and neighboring column heights. The word has no influence on where particles land. `resize()` positions it, and `check()` enables the button once all strokes have a dark surround. `sediment()` paints the growing pile over the page and handles the 950ms cleanup animation. The pile can reach the full canvas height. Each column keeps its distance from the page center in CSS pixels. Zooming or resizing crops or reveals the outer columns without resampling the stored material. The clue height is set once per cleanup cycle. Browser zoom still magnifies the page. A pile already damaged by an earlier release retains its saved shape until cleanup or Reset. If an earlier saved surface looks too smooth, use Reset for a fresh start. This clears the current browser's wear and pile.
 
 ## Browser verification
 
