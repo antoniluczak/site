@@ -1,5 +1,7 @@
 # Git workflow
 
+After every completed update, push the commits to GitHub and verify the remote branch.
+
 Use Conventional Commits for all commits in this repository, for example `feat: add teaching materials` or `fix: preserve the pager during navigation`.
 
 ## Formatting
