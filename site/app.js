@@ -14,12 +14,39 @@ import {
 import { debug, settings, status } from './metal.js';
 let panel;
 // dev:end
-const canvas = document.querySelector('canvas'),
-  ctx = canvas.getContext('2d');
+// Physics and text layout share a CSS-pixel grid. Only the final display
+// buffer changes resolution when moving between displays or zoom levels.
+const display = document.querySelector('canvas');
+const output = display.getContext('2d');
+const canvas = document.createElement('canvas');
+const ctx = canvas.getContext('2d');
+
+function sizeDisplay() {
+  const ratio = window.devicePixelRatio || 1;
+  const width = Math.round(canvas.width * ratio);
+  const height = Math.round(canvas.height * ratio);
+  if (display.width !== width) display.width = width;
+  if (display.height !== height) display.height = height;
+}
+
+function present() {
+  // Copy replaces the previous frame, including transparent cells. Nearest
+  // sampling gives each device pixel the exact color of one grid cell.
+  output.globalCompositeOperation = 'copy';
+  output.imageSmoothingEnabled = false;
+  output.drawImage(canvas, 0, 0, display.width, display.height);
+}
+
+function watchDensity() {
+  const ratio = window.devicePixelRatio || 1;
+  sizeDisplay();
+  schedule();
+  matchMedia(`(resolution: ${ratio}dppx)`).addEventListener('change', watchDensity, { once: true });
+}
+
 const main = document.querySelector('main');
 let cells = [],
   pending = 0,
-  selected = false,
   hover,
   sequence = 0;
 const documents = new Map();
@@ -68,7 +95,10 @@ function measure(transition = false) {
     h = Math.max(innerHeight, main.offsetHeight);
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
-  resize(canvas.width, canvas.height);
+  display.style.width = `${w}px`;
+  display.style.height = `${h}px`;
+  sizeDisplay();
+  resize(w, h);
   const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
   const range = new Range(),
     result = [];
@@ -126,31 +156,24 @@ function draw(now) {
   pending = 0;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   let more = material(ctx, now);
-  if (!selected) {
-    for (const p of cells) {
-      if (p.start > now) {
-        more = true;
-        continue;
-      }
-      ctx.fillStyle = hover && p.link === hover ? '#70452f' : p.tint;
-      ctx.fillRect(p.x, p.y, 1, 1);
-      if (p.flake) {
-        ctx.fillStyle = '#70452f';
-        ctx.fillRect(p.x + (p.u % 2 ? 1 : -1), p.y + 1, 1, 1);
-      }
+  for (const p of cells) {
+    if (p.start > now) {
+      more = true;
+      continue;
+    }
+    ctx.fillStyle = hover && p.link === hover ? '#70452f' : p.tint;
+    ctx.fillRect(p.x, p.y, 1, 1);
+    if (p.flake) {
+      ctx.fillStyle = '#70452f';
+      ctx.fillRect(p.x + (p.u % 2 ? 1 : -1), p.y + 1, 1, 1);
     }
   }
   sediment(ctx, now);
+  present();
   if (more) schedule();
   // dev:start
   else if (panel) panel.querySelector('output').value = status();
   // dev:end
-}
-
-function repaint() {
-  selected = !getSelection().isCollapsed;
-  document.body.classList.toggle('on', !selected);
-  schedule();
 }
 
 async function navigate(url, historyMove = false) {
@@ -214,7 +237,7 @@ async function navigate(url, historyMove = false) {
     now,
   );
   preload();
-  repaint();
+  schedule();
   save();
 }
 
@@ -271,10 +294,10 @@ function development() {
 await document.fonts.load('20px Okrag');
 await document.fonts.ready;
 cells = measure();
+watchDensity();
 save();
 preload();
-repaint();
-document.addEventListener('selectionchange', repaint);
+document.body.classList.add('on');
 main.addEventListener('pointerover', (e) => {
   hover = e.target.closest('a');
   schedule();
@@ -283,12 +306,43 @@ main.addEventListener('pointerleave', () => {
   hover = null;
   schedule();
 });
+// An existing selection can survive a normal link click. Only suppress a
+// click if this pointer gesture actually dragged out a text selection.
+let press;
+main.addEventListener('pointerdown', (event) => {
+  const selection = getSelection();
+  press = {
+    x: event.clientX,
+    y: event.clientY,
+    anchor: selection.anchorNode,
+    start: selection.anchorOffset,
+    focus: selection.focusNode,
+    end: selection.focusOffset,
+  };
+});
+main.addEventListener('pointercancel', () => {
+  press = null;
+});
 main.addEventListener('click', (e) => {
+  const start = press;
+  press = null;
   const a = e.target.closest('[data-route]');
   if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey)
     return;
   e.preventDefault();
-  if (getSelection().isCollapsed) navigate(a.href);
+  const selection = getSelection();
+  if (
+    e.detail &&
+    start &&
+    !selection.isCollapsed &&
+    Math.hypot(e.clientX - start.x, e.clientY - start.y) > 3 &&
+    (selection.anchorNode !== start.anchor ||
+      selection.anchorOffset !== start.start ||
+      selection.focusNode !== start.focus ||
+      selection.focusOffset !== start.end)
+  )
+    return;
+  navigate(a.href);
 });
 addEventListener('popstate', () => navigate(location.href, true));
 addEventListener('resize', () => {

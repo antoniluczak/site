@@ -110,6 +110,7 @@ small {
   gap: 7px;
 }
 canvas {
+  image-rendering: pixelated;
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -142,6 +143,15 @@ button.clue {
   }
 }
 @media screen and (forced-colors: none) {
+  /* The browser owns selection and copying. Keep the crisp glyphs above its highlight. */
+  .on main ::selection {
+    background: #badbfa;
+    color: transparent;
+  }
+  .on main [data-route] {
+    -webkit-user-drag: none;
+    user-select: text;
+  }
   .on main,
   .on main * {
     color: transparent;

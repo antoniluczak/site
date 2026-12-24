@@ -33,7 +33,10 @@ with sync_playwright() as playwright:
         page.goto(host)
         page.wait_for_selector(".on")
         wait(150)
+        page.locator("h1").dblclick()
+        assert page.evaluate("!getSelection().isCollapsed")
         click("Teaching materials")
+        page.wait_for_url("**/teaching/")
         wait(1500)
         log = page.evaluate(
             "log.filter(([x])=>x>=activated).map(([x,y])=>[Math.round(x-activated),Math.round(y)])"
@@ -52,6 +55,16 @@ with sync_playwright() as playwright:
 
         origin = marker()
         assert not page.locator(".prev a").count()
+        # A drag on the linked name should select text. The next ordinary
+        # click should still work even if Chromium retains that selection.
+        name = page.locator("h1 a").bounding_box()
+        y = name["y"] + name["height"] / 2
+        page.mouse.move(name["x"] + 3, y)
+        page.mouse.down()
+        page.mouse.move(name["x"] + name["width"] - 4, y, steps=10)
+        page.mouse.up()
+        assert page.evaluate("getSelection().toString()") == "Antoni Łuczak"
+        assert page.url == host + "teaching/"
         click("Next")
         page.wait_for_url("**/teaching-2/")
         wait(100)
@@ -95,7 +108,7 @@ with sync_playwright() as playwright:
         for w, h in [(513, 420), (1537, 860), (321, 650), (320, 650)] * 2:
             page.set_viewport_size({"width": w, "height": h})
             page.wait_for_function(
-                "document.querySelector('canvas').width===document.documentElement.clientWidth"
+                "document.querySelector('canvas').clientWidth === document.documentElement.clientWidth"
             )
             assert not page.locator(".clue").count()
         page.reload()
@@ -152,4 +165,34 @@ with sync_playwright() as playwright:
         assert fallback.locator("li").count() == 4
         fallback.close()
         print("passed", host)
+    # Fractional display scaling must leave both text and sediment opaque
+    # at cell boundaries. Test a clean wall to exclude intentional stains.
+    for scale in [1.25, 1.5, 2]:
+        screen = browser.new_page(
+            viewport={"width": 1367, "height": 769}, device_scale_factor=scale
+        )
+        screen.goto("http://localhost:3000/")
+        screen.wait_for_selector(".on")
+        screen.keyboard.press("Shift+D")
+        screen.get_by_text("Reveal", exact=True).click()
+        screen.keyboard.press("Escape")
+        screen.wait_for_selector(".clue")
+        screen.evaluate("() => new Promise(resolve => requestAnimationFrame(() => resolve()))")
+        assert screen.evaluate("""() => {
+            const canvas = document.querySelector('canvas');
+            const {width, height} = canvas;
+            if (Math.abs(width - innerWidth * devicePixelRatio) > 1) return false;
+            if (Math.abs(height - innerHeight * devicePixelRatio) > 1) return false;
+            const {data} = canvas.getContext('2d').getImageData(0, 0, width, height);
+            let ink = false;
+            let pile = false;
+            for (let i = 3; i < data.length; i += 4) {
+                if (data[i] === 0) continue;
+                if (data[i] !== 255) return false;
+                if (i < data.length / 2) ink = true;
+                if (i > data.length * 0.9) pile = true;
+            }
+            return ink && pile;
+        }""")
+        screen.close()
     assert not errors, errors
