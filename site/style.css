@@ -1,0 +1,46 @@
+@import './reserve.css';
+@font-face{font-family:Okrag;src:url(type.ttf)}
+*{box-sizing:border-box}
+body{margin:0;background:white;color:#414548;font:20px/26px Okrag,monospace;text-align:center}
+main{width:min(510px,calc(100% - 32px));margin:auto;padding:clamp(24px,calc(50vh - 292px),23vh) 0 70px;overflow-wrap:anywhere}
+h1,h2,p,ul{margin:0;font:inherit}
+h1{font-size:40px;line-height:48px;color:#242628}
+a{color:#242628;text-decoration:underline 1px;text-underline-offset:5px}
+h1 a{text-underline-offset:8px}
+a:focus-visible,button:focus-visible{outline:2px dotted #70452f;outline-offset:5px}
+.home{margin-top:54px}
+.home p{line-height:32px}
+nav{display:flex;flex-direction:column;align-items:center;gap:23px}
+.home nav{margin-top:66px}
+.inner{margin-top:44px}
+h2{margin-bottom:32px;color:#242628}
+.inner p{margin-bottom:28px}
+p+h2{margin-top:50px;margin-bottom:18px}
+ul{list-style:none;padding:0;display:flow-root;--item-gap:22px;text-wrap:balance}
+.inner{container-type:inline-size}
+li{margin-bottom:var(--item-gap)}
+small{display:block;color:#62676a;font:inherit;margin-top:3px}
+.pager{display:grid;grid-template-columns:1fr auto 1fr;gap:clamp(6px,4vw,22px)}
+.prev{text-align:right}
+.next{text-align:left}
+.counter{display:flex;gap:7px}
+canvas{position:absolute;inset:0;pointer-events:none}
+button.clue{position:absolute;background:transparent;border:0;cursor:pointer;padding:0}
+@media(max-width:540px){
+ main{padding-top:clamp(24px,calc(50svh - 300px),17svh)}
+ .inner,.home{margin-top:34px}
+ .home nav{margin-top:50px}
+ ul{--item-gap:18px}
+}
+@media(max-width:310px){h1{font-size:20px}}
+@media screen and (forced-colors:none){
+ .on main,.on main *{color:transparent;text-decoration-color:transparent}
+}
+@media print,(forced-colors:active){canvas,.clue,aside{display:none}}
+aside{position:fixed;right:10px;top:10px;width:min(315px,95vw);max-height:92vh;overflow:auto;background:#242628;color:white;padding:16px;text-align:left;font:14px/1.6 monospace}
+aside label{display:flex;justify-content:space-between;margin:9px 0}
+aside button{margin:4px;padding:5px}
+@media(min-width:300px) and (max-width:340px){main{width:calc(100% - 24px)}h1{margin-inline:-12px;font-size:40px}}
+@media(max-width:395px){.home p{text-wrap:balance}}
+.inner p,.inner>a{text-wrap:balance}
+@media(max-width:410px){.inner p br:first-of-type{display:none}}
