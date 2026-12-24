@@ -1,4 +1,4 @@
-import { loadWall, saveWall, drawWall, wet, land, slide } from './wall.js';
+import { positionWall, loadWall, saveWall, drawWall, wet, land, slide } from './wall.js';
 import atlas from './atlas.js';
 const random = Math.random,
   key = 'aluczak.metal.v3';
@@ -102,12 +102,21 @@ export function save() {
   } catch {}
 }
 
+let headingTop = 0;
 export function resize(w, h) {
+  const top = Math.round(document.querySelector('h1').getBoundingClientRect().top + scrollY);
+  const dy = top - headingTop;
+  headingTop = top;
+  positionWall(w, h, top);
   const dx = center(w) - center(width);
-  if (dx)
+  if (dx || dy)
     for (const g of flight) {
       g.x += dx;
-      for (const p of g.points) p.x += dx;
+      g.y += dy;
+      for (const p of g.points) {
+        p.x += dx;
+        p.y += dy;
+      }
     }
   width = w;
   height = h;
@@ -242,10 +251,10 @@ function reclaim() {
   }
 }
 
-export function construct(cells, now) {
+export function construct(cells, now, reflow = false) {
   for (const p of cells) {
     p.start = reduced.matches ? 0 : now + settings.delay + random() * settings.build;
-    if (random() < settings.retention * 0.16) p.reused = reclaim();
+    if (!reflow && random() < settings.retention * 0.16) p.reused = reclaim();
     wear(p);
   }
 }
@@ -281,12 +290,15 @@ for (let i = -16; i <= 16; i++) {
 const distance = ([i, j]) => i * i * 1.25 + j * j;
 sites.sort((a, b) => distance(a) - distance(b));
 
-export function release(cells, now) {
-  record.lost += cells.length * settings.aging;
+export function release(cells, now, reflow = false) {
+  // A layout transition replays the motion without mining the pile or
+  // manufacturing additional waste, contact marks or corrosion from zoom.
+  if (reflow && reduced.matches) return;
+  if (!reflow) record.lost += cells.length * settings.aging;
   const groups = new Map(),
     lines = new Map();
   for (const p of cells) {
-    if (p.start > now) continue;
+    if (p.start > now || p.x < 0 || p.x >= width) continue;
     const ash = random() < p.d ** 3;
     const line = p.y - p.v;
     // Uneven fragments along the same baseline. Generate boundaries in
@@ -317,11 +329,12 @@ export function release(cells, now) {
     g.x += p.x;
     g.y = Math.max(g.y, p.y);
     g.points.push(p);
-    if (random() < settings.retention * (1 + 0.45 * p.d)) g.keep = (g.keep || 0) + 1;
+    if (!reflow && random() < settings.retention * (1 + 0.45 * p.d)) g.keep = (g.keep || 0) + 1;
   }
   for (const g of groups.values()) {
     g.x = Math.round(g.x / g.points.length);
-    if (!g.ash) wet(g, width, height, settings);
+    if (!g.ash) wet(g, settings);
+    if (reflow) g.ink = 0;
     g.points.forEach((p, i) => {
       const site = sites[i % sites.length];
       p.tx = site[0];
@@ -334,7 +347,7 @@ export function release(cells, now) {
 }
 
 function settle(g, finish = true) {
-  if (finish) land(g, width, height, height - level(Math.round(g.x)));
+  if (finish) land(g, height - level(Math.round(g.x)));
   for (let i = 0; i < g.keep; i++) deposit(g.x + g.dx * 0.6, g.d);
 }
 
@@ -357,7 +370,7 @@ function fall(ctx, g, now) {
   }
   const gather = 0.15 / Math.max(0.35, settings.cohesion);
   if (t >= gather) {
-    if (slide(ctx, g, t - gather, width, height, level)) return true;
+    if (slide(ctx, g, t - gather, height, level)) return true;
     settle(g, false);
     return false;
   }

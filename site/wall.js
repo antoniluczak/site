@@ -1,8 +1,28 @@
-// Fixed-size contact map. X is relative to the center of the text column,
-// Y is relative to page height. One sample per crossed row, never per frame.
+// The wall moves with the heading. Each row represents two CSS pixels,
+// regardless of window height. Only the displayed crop changes on resize.
 const W = 640,
-  H = 384;
+  H = 640,
+  rowHeight = 2;
+let originX = 0,
+  originY = 0,
+  legacy;
 const visits = new Uint8Array(W * H);
+const rowAt = (y) => Math.floor((y - originY) / rowHeight);
+
+export function positionWall(width, height, headingTop) {
+  originX = Math.floor(width / 2) - W / 2;
+  originY = headingTop - 32;
+  // Older saves used viewport-relative rows. Project them once at load.
+  if (legacy) {
+    for (let row = 0; row < H; row++) {
+      const y = originY + row * rowHeight;
+      if (y < 0 || y >= height) continue;
+      const start = Math.floor((y * 384) / height) * W;
+      visits.set(legacy.subarray(start, start + W), row * W);
+    }
+    legacy = null;
+  }
+}
 
 // A fixed grain gives nearby channels different absorption on the same drop.
 const grain = Uint8Array.from(visits, (_, i) => {
@@ -20,9 +40,11 @@ let dirty = false,
 
 export function loadWall(data = '') {
   visits.fill(0);
+  legacy = null;
   if (data) {
     try {
       const bytes = atob(data);
+      if (bytes.length === W * 384) legacy = Uint8Array.from(bytes, (c) => c.charCodeAt(0));
       if (bytes.length === visits.length)
         for (let i = 0; i < bytes.length; i++) visits[i] = bytes.charCodeAt(i);
     } catch {
@@ -47,10 +69,10 @@ export function saveWall() {
   return encoded;
 }
 
-export function wet(g, width, height, settings) {
+export function wet(g, settings) {
   const size = Math.sqrt(g.points.length);
-  const start = Math.floor((g.y * H) / height);
-  const index = start * W + Math.round(g.x - width / 2 + W / 2);
+  const start = rowAt(g.y);
+  const index = start * W + g.x - originX;
   const slick = Math.min(1, (visits[index] || 0) / 95);
   // Sample once per drop. Vary the silhouette over time without moving
   // its vertical axis or introducing new random noise on each frame.
@@ -64,8 +86,11 @@ export function wet(g, width, height, settings) {
   g.drag = settings.adhesion * (3.3 + 10 / (size + 1)) * (1 - 0.28 * slick);
   g.contact = settings.adhesion * (0.24 + Math.random() * 0.38) * (1 - 0.32 * g.d);
   g.gravity = settings.gravity;
-  g.wallRow = start;
-  g.ink = settings.staining;
+  // The thin name underline only sheds one row. Give its fewer drops
+  // enough weight to develop a trace, including their first point of contact.
+  const strip = g.points[0].group === 'strip';
+  g.wallRow = Math.max(-1, start - 1);
+  g.ink = settings.staining * (strip ? 4 : 1);
   g.stick = settings.adhesion * (0.45 + Math.random() * 0.7) * (1 - g.d ** 3);
 }
 
@@ -80,10 +105,10 @@ function movement(g, t) {
   return { x, y, v, loose, contactY };
 }
 
-function mark(g, to, width, height) {
-  const end = Math.min(H - 1, Math.floor((to * H) / height));
+function mark(g, to) {
+  const end = Math.min(H - 1, rowAt(to));
   if (!g.ink || !g.contact || g.wallRow >= end) return;
-  const x = g.x - Math.round((width - W) / 2);
+  const x = g.x - originX;
   while (g.wallRow < end) {
     const row = ++g.wallRow;
     // A wider contact patch when the bulb swells. Only count each row once.
@@ -97,40 +122,71 @@ function mark(g, to, width, height) {
   dirty = true;
 }
 
-export function land(g, width, height, floor) {
-  if (!g.ash) mark(g, Math.min(floor, movement(g, g.contact).contactY), width, height);
+export function land(g, floor) {
+  if (!g.ash) mark(g, Math.min(floor, movement(g, g.contact).contactY));
+}
+
+// Soften only the stain texture. Two passes along each axis give the ink
+// a narrow horizontal spread and a longer, feathered vertical edge.
+function spread(input, output, stride, count, radius) {
+  const horizontal = stride === 1;
+  for (let line = 0; line < input.length / count; line++) {
+    const offset = horizontal ? line * W : line;
+    let sum = 0;
+    for (let pos = -radius; pos < count; pos++) {
+      if (pos + radius < count) sum += input[offset + (pos + radius) * stride];
+      if (pos > radius) sum -= input[offset + (pos - radius - 1) * stride];
+      if (pos >= 0) output[offset + pos * stride] = sum / (2 * radius + 1);
+    }
+  }
+}
+
+const ink = new Float32Array(W * H);
+const scratch = new Float32Array(W * H);
+function paintStains() {
+  visible = false;
+  for (let i = 0; i < visits.length; i++) {
+    const n = Math.max(0, visits[i] - 5 - grain[i] * 0.5);
+    ink[i] = n ? (53 - grain[i] * 2) * (1 - Math.exp(-n / 86)) : 0;
+    if (ink[i] > 0) visible = true;
+  }
+  if (!visible) return;
+  spread(ink, scratch, 1, W, 2);
+  spread(scratch, ink, 1, W, 4);
+  spread(ink, scratch, W, H, 7);
+  spread(scratch, ink, W, H, 10);
+  const pixels = paint.createImageData(W, H);
+  for (let i = 0; i < ink.length; i++) {
+    if (!ink[i]) continue;
+    const x = i % W,
+      y = Math.floor(i / W);
+    const edge = Math.min(1, x / 26, (W - 1 - x) / 26, y / 16, (H - 1 - y) / 24);
+    const k = i * 4;
+    pixels.data[k] = 92;
+    pixels.data[k + 1] = 71;
+    pixels.data[k + 2] = 55;
+    pixels.data[k + 3] = ink[i] * edge * (1.18 - grain[i] * 0.032);
+  }
+  paint.putImageData(pixels, 0, 0);
 }
 
 export function drawWall(ctx, fade) {
   if (repaint) {
     repaint = false;
-    const pixels = paint.createImageData(W, H);
-    visible = false;
-    for (let i = 0; i < visits.length; i++) {
-      const n = visits[i] - 5 - grain[i] * 0.5;
-      if (n <= 0) continue;
-      const a = Math.round((53 - grain[i] * 2) * (1 - Math.exp(-n / 86)));
-      if (!a) continue;
-      visible = true;
-      const k = i * 4;
-      pixels.data[k] = 92;
-      pixels.data[k + 1] = 71;
-      pixels.data[k + 2] = 55;
-      pixels.data[k + 3] = a;
-    }
-    paint.putImageData(pixels, 0, 0);
+    paintStains();
   }
   if (!visible) return;
-  ctx.imageSmoothingEnabled = false;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
   ctx.globalAlpha = fade;
-  ctx.drawImage(surface, Math.round((ctx.canvas.width - W) / 2), 0, W, ctx.canvas.height);
-  ctx.globalAlpha = 1;
+  ctx.drawImage(surface, originX, originY, W, H * rowHeight);
+  ctx.restore();
 }
 
-export function slide(ctx, g, t, width, height, level) {
+export function slide(ctx, g, t, height, level) {
   const { x, y, v, loose, contactY } = movement(g, t);
   const floor = height - level(Math.round(x));
-  mark(g, Math.min(floor, contactY), width, height);
+  mark(g, Math.min(floor, contactY));
   if (y >= floor) return false;
   const r = g.radius;
   // The upper contact line lags behind the heavier bulb, stretching into a

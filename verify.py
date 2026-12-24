@@ -165,6 +165,52 @@ with sync_playwright() as playwright:
         assert fallback.locator("li").count() == 4
         fallback.close()
         print("passed", host)
+    # Build traces from the actual title underline. Then change margins,
+    # trigger wrapping and emulate a desktop zoom without consuming material.
+    screen = context.new_page()
+    screen.set_viewport_size({"width": 1200, "height": 768})
+    screen.emulate_media(reduced_motion="reduce")
+    screen.goto("http://localhost:3000/about/")
+    screen.wait_for_selector(".on")
+    screen.evaluate("""async () => {
+        (await import('/metal.js')).settings.staining = 30;
+        document.querySelector('h1 a').click();
+    }""")
+    screen.wait_for_selector(".home")
+    screen.wait_for_timeout(160)
+    screen.emulate_media(reduced_motion="no-preference")
+
+    def heading_crop():
+        return screen.evaluate("""() => {
+            const c = document.querySelector('canvas');
+            const left = Math.floor(c.width / 2) - 155;
+            const top = Math.round(document.querySelector('h1').getBoundingClientRect().top);
+            const {data} = c.getContext('2d').getImageData(left, top + 50, 310, 40);
+            return Array.from(data.filter((_, i) => i % 4 === 3));
+        }""")
+
+    band = heading_crop()
+    assert max(band) > 0
+    screen.evaluate("log.length = 0")
+    screen.set_viewport_size({"width": 1300, "height": 940})
+    screen.wait_for_timeout(350)
+    assert heading_crop() == band
+    assert screen.evaluate("log.length < 6")
+    before = screen.evaluate('JSON.parse(localStorage["aluczak.metal.v3"])')
+    session = context.new_cdp_session(screen)
+    for width, scale in [(360, 1), (360, 1.5)]:
+        screen.evaluate("log.length = 0")
+        session.send(
+            "Emulation.setDeviceMetricsOverride",
+            dict(width=width, height=800, deviceScaleFactor=scale, mobile=False),
+        )
+        screen.wait_for_function("log.length >= 6")
+        screen.wait_for_timeout(1450)
+        after = screen.evaluate('JSON.parse(localStorage["aluczak.metal.v3"])')
+        for key in ["wall", "lost", "depths", "layers"]:
+            assert before[key] == after[key], key
+    screen.close()
+
     # Fractional display scaling must leave both text and sediment opaque
     # at cell boundaries. Test a clean wall to exclude intentional stains.
     for scale in [1.25, 1.5, 2]:
