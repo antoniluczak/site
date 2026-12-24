@@ -7,6 +7,7 @@ import {
   construct,
   release,
   material,
+  movingBounds,
   sediment,
 } from './metal.js';
 
@@ -29,12 +30,31 @@ function sizeDisplay() {
   if (display.height !== height) display.height = height;
 }
 
-function present() {
-  // Copy replaces the previous frame, including transparent cells. Nearest
-  // sampling gives each device pixel the exact color of one grid cell.
-  output.globalCompositeOperation = 'copy';
+let previousRadius = 0;
+function present(full) {
+  // At high DPI the empty margins can contain millions of device pixels.
+  // Refresh only the moving centre and the accumulated strip at the bottom.
+  const { radius, bottom } = movingBounds();
+  const half = Math.max(
+    radius,
+    previousRadius,
+    canvas.width / 2 - left,
+    left + lettering.width - canvas.width / 2,
+  );
+  previousRadius = radius;
+  output.save();
+  if (!full && half < canvas.width / 2) {
+    const inset = Math.floor(((canvas.width / 2 - half) * display.width) / canvas.width);
+    const depth = Math.ceil((bottom * display.height) / canvas.height);
+    output.beginPath();
+    output.rect(inset, 0, display.width - 2 * inset, display.height);
+    output.rect(0, display.height - depth, display.width, depth);
+    output.clip();
+  }
+  output.clearRect(0, 0, display.width, display.height);
   output.imageSmoothingEnabled = false;
   output.drawImage(canvas, 0, 0, display.width, display.height);
+  output.restore();
 }
 
 function watchDensity() {
@@ -164,28 +184,60 @@ function reflow() {
 }
 
 function schedule() {
+  dirty = true;
   if (!pending) pending = requestAnimationFrame(draw);
+}
+
+// Rasterize each letter pixel once as it appears. Keep the original cell
+// order for layout, selection and the next release.
+const lettering = document.createElement('canvas');
+const ink = lettering.getContext('2d');
+let queue = [],
+  drawn = 0,
+  dirty = true,
+  left = 0,
+  top = 0;
+
+function drawLetters(now) {
+  if (dirty) {
+    dirty = false;
+    queue = cells.slice().sort((a, b) => a.start - b.start);
+    drawn = 0;
+    left = canvas.width;
+    top = canvas.height;
+    let right = 0,
+      bottom = 0;
+    for (const p of cells) {
+      left = Math.min(left, p.x - 1);
+      top = Math.min(top, p.y);
+      right = Math.max(right, p.x + 2);
+      bottom = Math.max(bottom, p.y + 2);
+    }
+    lettering.width = Math.max(1, right - left);
+    lettering.height = Math.max(1, bottom - top);
+  }
+  while (drawn < queue.length && queue[drawn].start <= now) {
+    const p = queue[drawn++];
+    ink.fillStyle = hover && p.link === hover ? '#70452f' : p.tint;
+    ink.fillRect(p.x - left, p.y - top, 1, 1);
+    if (p.flake) {
+      ink.fillStyle = '#70452f';
+      ink.fillRect(p.x - left + (p.u % 2 ? 1 : -1), p.y - top + 1, 1, 1);
+    }
+  }
+  ctx.drawImage(lettering, left, top);
+  return drawn < queue.length;
 }
 
 function draw(now) {
   pending = 0;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  let more = material(ctx, now);
-  for (const p of cells) {
-    if (p.start > now) {
-      more = true;
-      continue;
-    }
-    ctx.fillStyle = hover && p.link === hover ? '#70452f' : p.tint;
-    ctx.fillRect(p.x, p.y, 1, 1);
-    if (p.flake) {
-      ctx.fillStyle = '#70452f';
-      ctx.fillRect(p.x + (p.u % 2 ? 1 : -1), p.y + 1, 1, 1);
-    }
-  }
+  const moving = material(ctx, now);
+  const full = dirty;
+  const more = drawLetters(now) || moving;
   sediment(ctx, now);
-  present();
-  if (more) schedule();
+  present(full);
+  if (more && !pending) pending = requestAnimationFrame(draw);
   // dev:start
   else if (panel) panel.querySelector('output').value = status();
   // dev:end
@@ -267,10 +319,9 @@ function development() {
   panel.innerHTML = '<strong>Material development</strong><br><output></output>';
   for (const [name, min, max, step] of [
     ['gravity', 600, 9000, 100],
-    ['adhesion', 0, 2.5, 0.05],
+    ['drift', 0, 0.2, 0.005],
     ['staining', 0, 30, 1],
     ['retention', 0, 0.3, 0.001],
-    ['cohesion', 0, 1.5, 0.05],
     ['aging', 1, 30, 1],
     ['delay', 0, 500, 10],
     ['build', 10, 2000, 10],
@@ -314,7 +365,9 @@ save();
 preload();
 document.body.classList.add('on');
 main.addEventListener('pointerover', (e) => {
-  hover = e.target.closest('a');
+  const link = e.target.closest('a');
+  if (hover === link) return;
+  hover = link;
   schedule();
 });
 main.addEventListener('pointerleave', () => {

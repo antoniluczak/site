@@ -89,7 +89,7 @@ The existing publication and all 13 teaching files responded with PDF data durin
 | `site/reserve.css` | Generated container queries that reserve space for the tallest teaching page at each width. |
 | `site/app.js` | DOM measurements, native selection, canvas drawing, navigation and developer controls. In `navigate()`, the current number and list change while shared links, slash and total keep their original elements and material. |
 | `site/metal.js` | Physics, corrosion, sediment, cleanup and browser storage. |
-| `site/wall.js` | Wall drag, droplet shape, contact trails and their saved intensity. |
+| `site/wall.js` | Saved wall texture and faint traces from falling ash. |
 | `release.py` | Creates the static upload archive with the development UI removed. |
 | `type.py` | Original bitmap glyph source. Run with Python and FontTools installed to regenerate `site/type.ttf` and `site/atlas.js`, then run `node build.mjs`. |
 | `verify.py` | Chromium checks for layout, navigation and material behavior. |
@@ -102,26 +102,21 @@ Use Shift+D to experiment. To keep a change across reloads, edit `settings` near
 
 | Setting | Default | Effect |
 | --- | ---: | --- |
-| `gravity` | 3600 | Larger values make drops fall faster. |
-| `adhesion` | 1.7 | More wall drag, longer contact and more stretch at higher values. Zero lets drops fall freely. |
+| `gravity` | 3600 | Larger values make ash fall faster. |
+| `drift` | 0.075 | Maximum sideways drift per pixel fallen. Set to 0 for vertical paths. |
 | `staining` | 1 | Contact count added per pass. Use 0 to stop adding marks or 15 to preview aging quickly. |
 | `retention` | 0.018 | Base fraction of released material kept on the floor. Try 0.1 to see deposits grow faster. |
-| `cohesion` | 1 | Controls how quickly cells gather into drops. |
 | `aging` | 1 | Multiplies wear from material released and the simulated month increment. |
 | `delay` | 200 | Milliseconds before reconstruction begins. |
 | `build` | 1000 | Milliseconds over which new cells appear at random. |
 
-For finer changes in `site/metal.js`, edit `wear()` for visit and time sensitivity, `palette` for colors, and `fall()` for sag and drop motion.
+### Ash and the wall
 
-### Droplets and the wall
+In `site/metal.js`, each outgoing text pixel becomes a grain of ash. Edit `release()` to change the spread of release times and air resistance. Adjust `ashColors` for the falling grains, `palette` for the lettering and `wear()` for visit and time sensitivity. The `fall()` function calculates distance from elapsed time so differences in frame rate do not change the speed. Rapid navigation can overlap effects. Above `maxGrains`, excess grains settle immediately and still contribute to the pile.
 
-Each fragment gathers into a drop that travels straight down. In `site/wall.js`, `wet()` samples wall grip and contact duration. Some drops slide all the way down. Others break free and accelerate from their current speed. Adjust the radius threshold and probability in `split()` to control how often a stretched drop leaves a smaller, slower bead behind. The two drops share the original sediment budget. `extension()` controls thread length and `slide()` draws the irregular contour and radial reflection. Rust flakes fall independently.
+The renderer draws the moving ash into a reusable pixel buffer, adds new letters as they appear and updates only the pile columns that change. Resizing repositions the existing content. Only navigation triggers disintegration and reconstruction.
 
-The 640 × 640 contact map stays centered on the name and starts 32 CSS pixels above its heading box. Each row covers two CSS pixels. Older maps are converted once using the page height at first load. The original viewport dimensions were never saved, so that initial alignment is approximate. In `wet()`, the thin name underline leaves four times the usual ink per contact. In `paintStains()`, the last argument to each `spread()` call controls how far the marks diffuse horizontally or vertically. The text, droplets and pile stay sharp.
-
-Resizing and zooming reposition the existing text and wall immediately. Only navigation triggers melting and reconstruction. Resizing leaves wear, deposits and marks intact.
-
-A drop increments counters across its estimated contact width once per row crossed while touching the wall, so frame rate does not control how quickly the page stains. In `drawWall()`, the threshold varies with surface grain. The first few passes remain invisible and repeated contact slowly develops a faint brown trace. Old tracks have slightly lower drag. The map is saved with the pile for this browser and origin. Cleanup washes it away. Reduced motion applies the accumulated contact without animating the fall.
+A small sample of grains leaves a trace at impact. The name underline has a higher sampling rate because it contains fewer pixels. In `site/wall.js`, `trace()` counts the rows crossed by each sampled grain and `paintStains()` softens the accumulated marks. The saved 640 × 640 wall map stays centered on the name and starts 32 CSS pixels above its heading box. Each row covers two CSS pixels. Cleanup washes the marks away. Reduced motion applies the deposits and traces immediately.
 
 ### Shape and cleanup of the pile
 
@@ -129,7 +124,7 @@ Edit the `pile` object near the top of `site/metal.js`. Positions use CSS pixels
 
 | Parameter | Default | Effect |
 | --- | ---: | --- |
-| `spread` | 120 | Width of the local scatter around each drop. Larger values spread debris farther from the source. |
+| `spread` | 120 | Width of the local scatter around each impact. Larger values spread debris farther from the source. |
 | `scatter` | 0.25 | Fraction that scatters across the entire floor. The rest falls near the outgoing text. |
 | `roughness` | 3 | Maximum local step before grains roll to a neighboring column. Increase for a more jagged surface. Use a positive integer. |
 | `clearance` | 32 | Gap below the main text area to the baseline of `refresh_`. Smaller values move the word higher and delay discovery. |

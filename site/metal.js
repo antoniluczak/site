@@ -1,13 +1,12 @@
-import { positionWall, loadWall, saveWall, drawWall, wet, split, land, slide } from './wall.js';
+import { positionWall, loadWall, saveWall, drawWall, trace } from './wall.js';
 import atlas from './atlas.js';
 const random = Math.random,
   key = 'aluczak.metal.v3';
 export const settings = {
   gravity: 3600,
-  adhesion: 1.7,
+  drift: 0.075,
   staining: 1,
   retention: 0.018,
-  cohesion: 1,
   aging: 1,
   delay: 200,
   build: 1000,
@@ -81,7 +80,7 @@ function growFloor() {
 const clamp = (x) => Math.min(1, Math.max(0, x));
 
 export function finishFlight() {
-  for (const g of flight) settle(g);
+  for (const grain of flight) settle(grain, height - level(grain.x) - grain.y);
   flight = [];
   check();
   save();
@@ -109,15 +108,13 @@ export function resize(w, h) {
   headingTop = top;
   positionWall(w, h, top);
   const dx = center(w) - center(width);
-  if (dx || dy)
+  if (dx || dy || h !== height)
     for (const g of flight) {
       g.x += dx;
       g.y += dy;
-      for (const p of g.points) {
-        p.x += dx;
-        p.y += dy;
-      }
+      reach = Math.max(reach, Math.abs(g.x - center(w)) + Math.abs(g.slope) * h + 2);
     }
+  if (width !== w || height !== h) pileDepths = new Int32Array(w).fill(-1);
   width = w;
   height = h;
   if (!layers().length) growFloor();
@@ -261,7 +258,7 @@ export function construct(cells, now) {
 
 function deposit(x, d) {
   if (drain) return;
-  // Land near a falling drop or splash anywhere. Reflect at side walls.
+  // Scatter near the impact or across the floor. Reflect at side walls.
   const landing = Math.floor(
     random() < pile.scatter ? random() * width : x + (random() - 0.5) * pile.spread,
   );
@@ -280,164 +277,155 @@ function deposit(x, d) {
   col.push(Math.max(0.12, d));
 }
 
-// Closest integer lattice sites make compact drops with no transparent holes.
-const sites = [];
-for (let i = -16; i <= 16; i++) {
-  for (let j = -16; j <= 16; j++) {
-    sites.push([i, j]);
-  }
-}
-const distance = ([i, j]) => i * i * 1.25 + j * j;
-sites.sort((a, b) => distance(a) - distance(b));
+// Reuse the outgoing glyph cells. Rapid navigation can overlap several
+// pages, so settle excess grains immediately without losing their deposits.
+const maxGrains = 8000;
+const ashColors = new Uint32Array(
+  new Uint8Array([65, 69, 72, 255, 98, 103, 106, 255, 112, 69, 47, 255]).buffer,
+);
 
 export function release(cells, now) {
   record.lost += cells.length * settings.aging;
-  const groups = new Map(),
-    lines = new Map();
   for (const p of cells) {
     if (p.start > now || p.x < 0 || p.x >= width) continue;
-    const ash = random() < p.d ** 3;
-    const line = p.y - p.v;
-    // Uneven fragments along the same baseline. Generate boundaries in
-    // screen order so glyph point order cannot affect the grouping.
-    if (!lines.has(line)) {
-      const bins = new Uint16Array(width);
-      for (let x = 0; x < width; ) {
-        const end = x + 8 + Math.floor(random() * 23);
-        bins.fill(x, x, end);
-        x = end;
-      }
-      lines.set(line, bins);
-    }
-    const k = ash ? random() : lines.get(line)[p.x] + ',' + line;
-    let g = groups.get(k);
-    if (!g) {
-      g = {
-        x: 0,
-        y: 0,
-        points: [],
-        ash,
-        d: p.d,
-        dx: ash ? (random() - 0.5) * 105 : 0,
-        time: now + random() * 85,
-      };
-      groups.set(k, g);
-    }
-    g.x += p.x;
-    g.y = Math.max(g.y, p.y);
-    g.points.push(p);
-    if (random() < settings.retention * (1 + 0.45 * p.d)) g.keep = (g.keep || 0) + 1;
-  }
-  for (const g of groups.values()) {
-    g.x = Math.round(g.x / g.points.length);
-    if (!g.ash) wet(g, settings);
-    g.points.forEach((p, i) => {
-      const site = sites[i % sites.length];
-      p.tx = site[0];
-      p.ty = site[1];
-    });
-    if (reduced.matches || flight.length > 4000) settle(g);
-    else {
-      flight.push(g);
-      if (!g.ash) {
-        const bead = split(g, height - level(g.x));
-        if (bead) flight.push(bead);
-      }
-    }
+    p.color = ashColors[p.d > 0.58 ? 2 : p.base === 2 || random() < 0.3 ? 1 : 0];
+    p.keep = random() < settings.retention * (1 + 0.45 * p.d);
+    p.ink = random() < (p.group === 'strip' ? 0.22 : 0.055) ? settings.staining : 0;
+    p.slope = (random() - 0.5) * 2 * settings.drift;
+    p.drag = 0.35 + random() ** 2 * 1.9;
+    p.time = now + random() * 135;
+    reach = Math.max(reach, Math.abs(p.x - center(width)) + Math.abs(p.slope) * height + 2);
+    if (reduced.matches || flight.length >= maxGrains) settle(p, height - level(p.x) - p.y);
+    else flight.push(p);
   }
   if (reduced.matches) check();
 }
 
-function settle(g, finish = true) {
-  if (finish) land(g, height - level(Math.round(g.x)));
-  for (let i = 0; i < g.keep; i++) deposit(g.x + g.dx * 0.6, g.d);
+function settle(p, distance) {
+  if (p.ink && distance > 0) trace(p.x, p.y, distance, p.slope, p.ink);
+  if (p.keep) deposit(p.x + Math.max(0, distance) * p.slope, p.d);
 }
 
-function fall(ctx, g, now) {
-  const t = Math.max(0, (now - g.time) / 1000);
-  if (reduced.matches) {
-    settle(g);
-    return false;
-  }
-  if (g.ash) {
-    const x = Math.round(g.x + g.dx * t),
-      y = Math.round(g.y + settings.gravity * t * t * 0.3);
-    if (y >= height - level(x)) {
-      settle(g);
-      return false;
+// Write grains into one reusable raster instead of submitting thousands
+// of one-pixel drawing commands. Keep it as narrow as the current flight.
+const dust = document.createElement('canvas');
+const dustContext = dust.getContext('2d');
+let raster, pixels;
+let reach = 0;
+
+function fall(ctx, now) {
+  const acceleration = settings.gravity * 0.5;
+  let active = 0;
+  const radius = Math.ceil(reach / 32) * 32;
+  const left = Math.max(0, center(width) - radius);
+  const span = Math.min(width, 2 * radius);
+  if (!raster || dust.width !== span || dust.height !== height) {
+    dust.width = span;
+    dust.height = height;
+    raster = dustContext.createImageData(span, height);
+    pixels = new Uint32Array(raster.data.buffer);
+  } else pixels.fill(0);
+  for (const p of flight) {
+    const t = Math.max(0, (now - p.time) * 0.001);
+    // Accelerate under gravity, then approach a grain-specific terminal speed.
+    const distance = (acceleration * t * t) / (1 + p.drag * t);
+    const x = Math.round(p.x + p.slope * distance);
+    const floor = height - level(x) - p.y;
+    if (reduced.matches || distance >= floor) {
+      settle(p, floor);
+      continue;
     }
-    ctx.fillStyle = '#70452f';
-    ctx.fillRect(x, y, 1, 1);
-    return true;
+    const y = p.y + Math.round(distance);
+    if (x >= left && x < left + span && y >= 0 && y < height) {
+      pixels[y * span + x - left] = p.color;
+    }
+    flight[active++] = p;
   }
-  const gather = 0.15 / Math.max(0.35, settings.cohesion);
-  if (g.birth && t < gather + g.birth) return true;
-  if (t >= gather) {
-    if (slide(ctx, g, t - gather - (g.birth || 0), height, level)) return true;
-    settle(g, false);
-    return false;
+  flight.length = active;
+  if (!active) {
+    reach = 0;
+    return;
   }
-  // The bottom of the glyph moves first. The last points peel away from
-  // their original positions as the neck forms above the drop.
-  const t0 = t / gather;
-  for (const p of g.points) {
-    const lag = Math.min(0.85, Math.min(0.44, (g.y - p.y) * 0.035) * g.stick);
-    const f = clamp((t0 - lag) / (1 - lag));
-    const pull = f * f * (3 - 2 * f);
-    const px = p.x + pull * (g.x + p.tx * 0.82 - p.x);
-    const py = p.y + pull * (g.y + p.ty * 1.16 - p.y);
-    ctx.fillStyle = p.d < 0.2 ? (p.tx < -0.6 ? '#62676a' : '#414548') : p.tint;
-    ctx.fillRect(Math.round(px), Math.round(py), 1, 1);
-  }
-  return true;
+  dustContext.putImageData(raster, 0, 0);
+  ctx.drawImage(dust, left, 0);
 }
 
-// Paint in front of the letters. Draw the compacted core in one pass per
-// column so the rendering cost stays bounded even when the page is buried.
-export function sediment(ctx, now) {
-  const amount = drain ? clamp((now - drain) / 950) : 0;
-  if (drain && (amount === 1 || reduced.matches)) restore();
-  function project(x, h) {
-    const pull = clamp(amount * 1.6 - (0.55 * h) / height);
-    return [
-      Math.round(x + (width / 2 - x) * pull ** 2),
-      height - h + Math.round(pull ** 4 * (h + 12)),
-    ];
+const bed = document.createElement('canvas');
+const bedContext = bed.getContext('2d');
+let pileDepths = new Int32Array(0);
+let tallest = 0;
+
+// Outside the central wall and ash paths, only the floor can change.
+export function movingBounds() {
+  return { radius: Math.max(322, Math.ceil(reach)), bottom: tallest };
+}
+
+// Only repaint columns whose depth changed. The falling grains and text
+// are composited underneath this strip, even when the pile covers a link.
+function updateBed() {
+  if (bed.width !== width || bed.height !== height) {
+    bed.width = width;
+    bed.height = height;
+    tallest = 0;
+  }
+  if (pileDepths[0] === -1) {
+    bedContext.clearRect(0, 0, width, height);
+    tallest = 0;
   }
   for (let x = 0; x < width; x++) {
     const col = column(x);
-    if (!col?.length) continue;
-    const core = Math.max(0, col.length - pile.skin);
+    const depth = col?.length || 0;
+    const old = pileDepths[x];
+    if (old === depth) continue;
+    pileDepths[x] = depth;
+    if (old > depth) bedContext.clearRect(x, height - old, 1, old - depth);
+    if (!depth) continue;
+    tallest = Math.max(tallest, Math.min(height, depth));
+    const core = Math.max(0, depth - pile.skin);
     if (core) {
-      ctx.fillStyle = '#302923';
-      if (!drain) ctx.fillRect(x, height - core, 1, core);
-      else {
-        // Bend successive bands toward the central drain.
-        for (let h = core; h > 0; h -= 6) {
-          const [px, py] = project(x, h);
-          ctx.fillRect(px, py, 1, Math.min(h, 7));
-        }
-      }
+      bedContext.fillStyle = '#302923';
+      bedContext.fillRect(x, height - core, 1, core);
     }
-    for (let j = core; j < col.length; j++) {
-      const [px, py] = project(x, j + 1);
-      ctx.fillStyle = col[j] > 0.58 ? '#70452f' : col.length - j > 3 ? '#514b45' : '#414548';
-      ctx.fillRect(px, py, 1, 1);
+    for (let j = core; j < depth; j++) {
+      bedContext.fillStyle = col[j] > 0.58 ? '#70452f' : depth - j > 3 ? '#514b45' : '#414548';
+      bedContext.fillRect(x, height - j - 1, 1, 1);
+    }
+  }
+}
+
+// The same cached pile drains in horizontal bands. The cost depends on
+// visible height rather than the number of grains buried in the pile.
+export function sediment(ctx, now) {
+  const amount = drain ? clamp((now - drain) / 950) : 0;
+  if (drain && (amount === 1 || reduced.matches)) restore();
+  updateBed();
+  const top = height - tallest;
+  if (!drain) {
+    if (tallest) ctx.drawImage(bed, 0, top, width, tallest, 0, top, width, tallest);
+  } else {
+    ctx.imageSmoothingEnabled = false;
+    for (let h = tallest; h > 0; h -= 3) {
+      const pull = clamp(amount * 1.6 - (0.55 * h) / height);
+      const x = Math.round(width * 0.5 * pull ** 2);
+      const y = height - h + Math.round(pull ** 4 * (h + 12));
+      if (y < height) ctx.drawImage(bed, 0, height - h, width, 3, x, y, width - 2 * x, 3);
     }
   }
   ctx.fillStyle = 'white';
   const reveal = visibleBaseline();
-  for (const [i, dy] of pattern)
-    if (level(i) >= reveal + dy) {
-      const [px, py] = project(i, reveal + dy);
-      ctx.fillRect(px, py, 1, 1);
-    }
+  for (const [i, dy] of pattern) {
+    const h = reveal + dy;
+    if (level(i) < h) continue;
+    const pull = clamp(amount * 1.6 - (0.55 * h) / height);
+    const x = Math.round(i + (width / 2 - i) * pull ** 2);
+    ctx.fillRect(x, height - h + Math.round(pull ** 4 * (h + 12)), 1, 1);
+  }
 }
 
 export function material(ctx, now) {
   drawWall(ctx, drain ? 1 - clamp((now - drain) / 950) : 1);
   if (flight.length) {
-    flight = flight.filter((g) => fall(ctx, g, now));
+    fall(ctx, now);
     if (!flight.length) {
       check();
       save();
@@ -464,6 +452,7 @@ function cleanup() {
 
 function restore() {
   loadWall();
+  pileDepths.fill(-1);
   drain = 0;
   record = { ...fresh(), seed: record.seed, residual: 0.1 };
   resize(width, height);
@@ -474,6 +463,7 @@ function restore() {
 // dev:start
 export function debug(action) {
   if (action === 'Clean up') return cleanup();
+  pileDepths.fill(-1);
   flight = [];
   drain = 0;
   record.draining = false;
