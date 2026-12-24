@@ -1,3 +1,6 @@
 portfolio-vps.zip
 __pycache__/
 test-root/
+node_modules/
+.venv/
+.ruff_cache/

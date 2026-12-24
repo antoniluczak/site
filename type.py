@@ -1,7 +1,12 @@
 """Original 8-column grid. Rows are hex bytes, high bit on the left."""
+
+import json
+import subprocess
+from pathlib import Path
+
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
-import json
+
 source = """
 A 183c66c38181ff81818181
 B fe81818181fe81818181fe
@@ -86,36 +91,80 @@ _ 00ff
 ! 1010101010101010000010
 & 3844444820508986848279
 """
-pixels={' ':[]}
+pixels = {" ": []}
 for line in source.strip().splitlines():
- c,data=line.split()
- rows=bytes.fromhex(data)
- end=3 if c in 'gpqyj' else 2 if c=='_' else 1 if c in ',()[]' else 0
- pixels[c]=[(x,y) for y,row in enumerate(rows,end-len(rows)) for x in range(8) if row & (128>>x)]
-for c,b in zip('ąćęłńóśźżĄĆĘŁŃÓŚŹŻ','acelnoszzACELNOSZZ'):
- marks=[(5,0),(4,1),(5,2),(6,2)] if c.lower() in 'ąę' else [(x, -4-x//2) for x in range(-1,5)] if c=='Ł' else [(x,-4-x//2) for x in range(1,7)] if c=='ł' else [(3,-11)] if c.lower()=='ż' else [(4,-11),(3,-10)]
- pixels[c]=pixels[b]+[(x,y-3 if c.isupper() and y<=-10 else y) for x,y in marks]
-pixels['A']=[(x,y) for x,y in pixels['A'] if y>=-8]+[(3,-11),(4,-11),(2,-10),(5,-10),(1,-9),(6,-9)]
-pixels['Ł']=[(2,y) for y in range(-11,0)]+[(x,-1) for x in range(2,9)]+[(x,-4-x//2) for x in range(7)]
-pixels['I']=[(3,y) for y in range(-10,-1)]+[(x,y) for x in range(1,6) for y in [-11,-1]]
-glyphs={};metrics={};atlas={}
-def build(c,points):
- pen=TTGlyphPen(None)
- w=7 if c==' ' else 8 if c in "il.,:()'!" else 12
- left=min((x for x,y in points),default=0)
- width=max((x for x,y in points),default=0)-left+1
- cells=sorted(set((x-left+(w-width)//2,y) for x,y in points))
- for x,y in cells:
-  pen.moveTo((100*x,-100*y));pen.lineTo((100*x+100,-100*y));pen.lineTo((100*x+100,-100*y-100));pen.lineTo((100*x,-100*y-100));pen.closePath()
- name='u%04X'%ord(c) if c else '.notdef'
- glyphs[name]=pen.glyph();metrics[name]=(100*w,100*min((x for x,y in cells),default=0))
- if c:atlas[c]=[w,cells]
-build('',[])
-for c,p in pixels.items():build(c,p)
-fb=FontBuilder(2000,isTTF=True)
-fb.setupGlyphOrder(list(glyphs));fb.setupCharacterMap({ord(c):'u%04X'%ord(c) for c in pixels})
-fb.setupGlyf(glyphs);fb.setupHorizontalMetrics(metrics);fb.setupHorizontalHeader(ascent=1500,descent=-500)
-fb.setupNameTable({'familyName':'Okrag','styleName':'Regular','psName':'Okrag-Regular'})
-fb.setupOS2(sTypoAscender=1500,sTypoDescender=-500,usWinAscent=1500,usWinDescent=500)
-fb.setupPost();fb.save('site/type.ttf')
-open('site/atlas.js','w').write('export default '+json.dumps(atlas,separators=(',',':')))
+    c, data = line.split()
+    rows = bytes.fromhex(data)
+    end = 3 if c in "gpqyj" else 2 if c == "_" else 1 if c in ",()[]" else 0
+    pixels[c] = [
+        (x, y) for y, row in enumerate(rows, end - len(rows)) for x in range(8) if row & (128 >> x)
+    ]
+for c, b in zip("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ", "acelnoszzACELNOSZZ"):
+    if c.lower() in "ąę":
+        marks = [(5, 0), (4, 1), (5, 2), (6, 2)]
+    elif c == "Ł":
+        marks = [(x, -4 - x // 2) for x in range(-1, 5)]
+    elif c == "ł":
+        marks = [(x, -4 - x // 2) for x in range(1, 7)]
+    elif c.lower() == "ż":
+        marks = [(3, -11)]
+    else:
+        marks = [(4, -11), (3, -10)]
+    pixels[c] = pixels[b] + [(x, y - 3 if c.isupper() and y <= -10 else y) for x, y in marks]
+pixels["A"] = [(x, y) for x, y in pixels["A"] if y >= -8] + [
+    (3, -11),
+    (4, -11),
+    (2, -10),
+    (5, -10),
+    (1, -9),
+    (6, -9),
+]
+pixels["Ł"] = (
+    [(2, y) for y in range(-11, 0)]
+    + [(x, -1) for x in range(2, 9)]
+    + [(x, -4 - x // 2) for x in range(7)]
+)
+pixels["I"] = [(3, y) for y in range(-10, -1)] + [(x, y) for x in range(1, 6) for y in [-11, -1]]
+glyphs = {}
+metrics = {}
+atlas = {}
+
+
+def build(c, points):
+    pen = TTGlyphPen(None)
+    w = 7 if c == " " else 8 if c in "il.,:()'!" else 12
+    left = min((x for x, y in points), default=0)
+    width = max((x for x, y in points), default=0) - left + 1
+    cells = sorted(set((x - left + (w - width) // 2, y) for x, y in points))
+    for x, y in cells:
+        pen.moveTo((100 * x, -100 * y))
+        pen.lineTo((100 * x + 100, -100 * y))
+        pen.lineTo((100 * x + 100, -100 * y - 100))
+        pen.lineTo((100 * x, -100 * y - 100))
+        pen.closePath()
+    name = "u%04X" % ord(c) if c else ".notdef"
+    glyphs[name] = pen.glyph()
+    metrics[name] = (100 * w, 100 * min((x for x, y in cells), default=0))
+    if c:
+        atlas[c] = [w, cells]
+
+
+build("", [])
+for c, p in pixels.items():
+    build(c, p)
+fb = FontBuilder(2000, isTTF=True)
+fb.setupGlyphOrder(list(glyphs))
+fb.setupCharacterMap({ord(c): "u%04X" % ord(c) for c in pixels})
+fb.setupGlyf(glyphs)
+fb.setupHorizontalMetrics(metrics)
+fb.setupHorizontalHeader(ascent=1500, descent=-500)
+fb.setupNameTable({"familyName": "Okrag", "styleName": "Regular", "psName": "Okrag-Regular"})
+fb.setupOS2(sTypoAscender=1500, sTypoDescender=-500, usWinAscent=1500, usWinDescent=500)
+fb.setupPost()
+fb.save("site/type.ttf")
+# Keep generated data in the same format as the rest of the site.
+atlas_path = Path("site/atlas.js")
+atlas_path.write_text("export default " + json.dumps(atlas, ensure_ascii=False), encoding="utf-8")
+subprocess.run(
+    ["node", "node_modules/prettier/bin/prettier.cjs", "--write", str(atlas_path)], check=True
+)

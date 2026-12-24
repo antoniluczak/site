@@ -1,26 +1,35 @@
 """Package the prebuilt static site for upload, without the development UI."""
+
 from pathlib import Path
-from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+
+def production_js(source: str) -> str:
+    """Remove marked development code without depending on JS formatting."""
+    lines = []
+    skipping = False
+    for line in source.splitlines(keepends=True):
+        marker = line.strip()
+        if marker in {"// dev:start", "// dev:end"}:
+            if skipping == (marker == "// dev:start"):
+                raise ValueError(f"Unexpected development marker: {marker}")
+            skipping = not skipping
+        elif not skipping:
+            lines.append(line)
+    if skipping:
+        raise ValueError("Missing // dev:end")
+    return "".join(lines)
+
 
 root = Path(__file__).resolve().parent
-site = root / 'site'
-with ZipFile(root / 'portfolio-vps.zip', 'w') as archive:
-    for source in sorted(site.rglob('*')):
-        if not source.is_file() or source.suffix not in {'.html', '.css', '.js', '.ttf'}:
+site = root / "site"
+with ZipFile(root / "portfolio-vps.zip", "w") as archive:
+    for source in sorted(site.rglob("*")):
+        if not source.is_file() or source.suffix not in {".html", ".css", ".js", ".ttf"}:
             continue
         data = source.read_bytes()
-        if source.name == 'app.js':
-            text = data.decode()
-            text = text[:text.index('function development()')] + text[text.index('await document.fonts.load'):]
-            text = text[:text.index("addEventListener('keydown'")]
-            text = text.replace(',debug,settings,status','').replace('selected=false,panel,hover','selected=false,hover')
-            text = text.replace(' else if(panel)panel.querySelector(\'output\').value=status()', '')
-            assert 'panel' not in text and 'development(' not in text
-            data = text.encode()
-        if source.name == 'metal.js':
-            text = data.decode()
-            text = text[:text.index('function fill(action)')] + text[text.index('function check()'):]
-            data = text[:text.index('export function debug(')].encode()
+        if source.suffix == ".js":
+            data = production_js(data.decode()).encode()
         info = ZipInfo.from_file(source, source.relative_to(site).as_posix())
         info.external_attr = 0o100644 << 16
         archive.writestr(info, data, compress_type=ZIP_DEFLATED)

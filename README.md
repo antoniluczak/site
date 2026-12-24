@@ -9,7 +9,7 @@
 
 No VPS startup command, Node installation, database or rewrite rules are required. The server needs its normal static file support, including directory indexes (`about/` serves `about/index.html`) and a JavaScript MIME type such as `text/javascript` for `.js`. The visitor's browser runs the simulation. Without JavaScript, the static text and links still work. Allow same-origin scripts and fonts if you have a restrictive content security policy.
 
-The upload ZIP excludes the development panel. To create a fresh ZIP after editing, run `python3 release.py` **locally** from the project directory. Run `node build.mjs` first only if you changed the content generator or glyphs. The authoring files and tests stay off the server.
+The upload ZIP excludes the development panel. To create a fresh ZIP after editing, run `python3 release.py` **locally** from the project directory. After the development setup below, run `node build.mjs` first only if you changed the content generator or glyphs. The authoring files and tests stay off the server.
 
 ## Optional local preview
 
@@ -25,13 +25,34 @@ Follow Teaching materials, try Next, then click the name. The letters fall and a
 
 The simulation uses the current browser origin's local storage key aluczak.metal.v3. A new tab session without the session marker or a gap over 30 minutes at load counts as a visit. Normal route changes contribute destroyed material separately. The seed and cumulative wear reconstruct each name cell. Reloading during drainage completes cleanup. Multiple tabs can overwrite each other's state.
 
+## Development setup and formatting
+
+The generated website runs without development dependencies. To edit and rebuild it, run `npm ci` once locally to install the pinned Prettier version. The HTML, responsive CSS and glyph generators format their output automatically.
+
+For the full formatting toolchain on macOS or Linux, run these commands from the project directory.
+
+    npm ci
+    python3 -m venv .venv
+    source .venv/bin/activate
+    python3 -m pip install -r requirements-dev.txt
+
+Use `npm run format` to apply the convention and `npm run format:check` to check without writing changes. Activate the virtual environment in each new shell. Python Playwright and FontTools are separate dependencies for browser testing and font generation.
+
+| Files | Formatter | Indentation | Target line width |
+| --- | --- | --- | --- |
+| JavaScript, CSS, JSON | Prettier | 2 spaces | 100 |
+| HTML | Prettier | 2 spaces | 140 to keep inline links readable |
+| Python | Ruff | 4 spaces | 100 |
+
+Use UTF-8, LF line endings and a final newline. JavaScript uses single quotes and semicolons. Python uses double quotes. Keep the paired `// dev:start` and `// dev:end` comments around development-only JavaScript. The release script uses them to omit the panel.
+
 ## Edit the text
 
 Open `build.mjs`, change the source, then run `node build.mjs` from the portfolio directory. Reload the browser. The generated HTML files will be overwritten each time you build.
 
 | To change | Edit in `build.mjs` |
 | --- | --- |
-| Name | The `name` constant and the home link's `aria-label` |
+| Name | The `name` constant, also used in the home link’s accessible label |
 | Home introduction | First entry of `pages`, with the empty key |
 | Section labels and headings | `sections` values. Keep the keys for the existing URLs. |
 | Biography, publication, honors and contacts | `pages.about`, `pages.honors` and `pages.profiles` |
@@ -45,7 +66,7 @@ For example, add a lecture to the beginning of `courses` by inserting a row like
 ['Lecture title','filename','January 2026','Venue'],
 ```
 
-The second field is the file name without the PDF extension. The generator adds the MIKO base URL and extension. For another host, edit the URL template in the loop over `slices`. Documents load when clicked. The builder calculates the page count, links and reserved list height. If you reduce the number of pages, remove obsolete generated teaching directories before deployment.
+The second field is the file name without the PDF extension. The generator adds the MIKO base URL and extension. For another host, edit the URL template in `courseEntry()`. Documents load when clicked. The builder calculates the page count, links and reserved list height. If you reduce the number of pages, remove obsolete generated teaching directories before deployment.
 
 The existing publication and all 13 teaching files responded with PDF data during the original check. Dates follow the source, including January 2023 for Małe Twierdzenie Fermata. Honors awaits real entries. Confirm the biography and social accounts before publication. Discord blocked the automated check of the original link.
 

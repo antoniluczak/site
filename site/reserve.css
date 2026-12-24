@@ -1,11 +1,65 @@
-@container (min-width:180px){.courses{min-height:calc(18lh + 4 * (var(--item-gap) + 3px))}}
-@container (min-width:195px){.courses{min-height:calc(17lh + 4 * (var(--item-gap) + 3px))}}
-@container (min-width:225px){.courses{min-height:calc(16lh + 4 * (var(--item-gap) + 3px))}}
-@container (min-width:226px){.courses{min-height:calc(15lh + 4 * (var(--item-gap) + 3px))}}
-@container (min-width:277px){.courses{min-height:calc(14lh + 4 * (var(--item-gap) + 3px))}}
-@container (min-width:293px){.courses{min-height:calc(13lh + 4 * (var(--item-gap) + 3px))}}
-@container (min-width:304px){.courses{min-height:calc(12lh + 4 * (var(--item-gap) + 3px))}}
-@container (min-width:312px){.courses{min-height:calc(11lh + 4 * (var(--item-gap) + 3px))}}
-@container (min-width:320px){.courses{min-height:calc(10lh + 4 * (var(--item-gap) + 3px))}}
-@container (min-width:332px){.courses{min-height:calc(9lh + 4 * (var(--item-gap) + 3px))}}
-@container (min-width:403px){.courses{min-height:calc(8lh + 4 * (var(--item-gap) + 3px))}}
+@container (min-width: 180px) {
+  .courses {
+    min-height: calc(18lh + 4 * (var(--item-gap) + 3px));
+  }
+}
+
+@container (min-width: 195px) {
+  .courses {
+    min-height: calc(17lh + 4 * (var(--item-gap) + 3px));
+  }
+}
+
+@container (min-width: 225px) {
+  .courses {
+    min-height: calc(16lh + 4 * (var(--item-gap) + 3px));
+  }
+}
+
+@container (min-width: 226px) {
+  .courses {
+    min-height: calc(15lh + 4 * (var(--item-gap) + 3px));
+  }
+}
+
+@container (min-width: 277px) {
+  .courses {
+    min-height: calc(14lh + 4 * (var(--item-gap) + 3px));
+  }
+}
+
+@container (min-width: 293px) {
+  .courses {
+    min-height: calc(13lh + 4 * (var(--item-gap) + 3px));
+  }
+}
+
+@container (min-width: 304px) {
+  .courses {
+    min-height: calc(12lh + 4 * (var(--item-gap) + 3px));
+  }
+}
+
+@container (min-width: 312px) {
+  .courses {
+    min-height: calc(11lh + 4 * (var(--item-gap) + 3px));
+  }
+}
+
+@container (min-width: 320px) {
+  .courses {
+    min-height: calc(10lh + 4 * (var(--item-gap) + 3px));
+  }
+}
+
+@container (min-width: 332px) {
+  .courses {
+    min-height: calc(9lh + 4 * (var(--item-gap) + 3px));
+  }
+}
+
+@container (min-width: 403px) {
+  .courses {
+    min-height: calc(8lh + 4 * (var(--item-gap) + 3px));
+  }
+}
