@@ -1,4 +1,4 @@
-import { positionWall, loadWall, saveWall, drawWall, wet, land, slide } from './wall.js';
+import { positionWall, loadWall, saveWall, drawWall, wet, split, land, slide } from './wall.js';
 import atlas from './atlas.js';
 const random = Math.random,
   key = 'aluczak.metal.v3';
@@ -337,7 +337,13 @@ export function release(cells, now) {
       p.ty = site[1];
     });
     if (reduced.matches || flight.length > 4000) settle(g);
-    else flight.push(g);
+    else {
+      flight.push(g);
+      if (!g.ash) {
+        const bead = split(g, height - level(g.x));
+        if (bead) flight.push(bead);
+      }
+    }
   }
   if (reduced.matches) check();
 }
@@ -365,8 +371,9 @@ function fall(ctx, g, now) {
     return true;
   }
   const gather = 0.15 / Math.max(0.35, settings.cohesion);
+  if (g.birth && t < gather + g.birth) return true;
   if (t >= gather) {
-    if (slide(ctx, g, t - gather, height, level)) return true;
+    if (slide(ctx, g, t - gather - (g.birth || 0), height, level)) return true;
     settle(g, false);
     return false;
   }
@@ -374,7 +381,7 @@ function fall(ctx, g, now) {
   // their original positions as the neck forms above the drop.
   const t0 = t / gather;
   for (const p of g.points) {
-    const lag = Math.min(0.44, (g.y - p.y) * 0.035) * g.stick;
+    const lag = Math.min(0.85, Math.min(0.44, (g.y - p.y) * 0.035) * g.stick);
     const f = clamp((t0 - lag) / (1 - lag));
     const pull = f * f * (3 - 2 * f);
     const px = p.x + pull * (g.x + p.tx * 0.82 - p.x);

@@ -267,13 +267,13 @@ function development() {
   panel.innerHTML = '<strong>Material development</strong><br><output></output>';
   for (const [name, min, max, step] of [
     ['gravity', 600, 9000, 100],
-    ['adhesion', 0, 1.5, 0.05],
+    ['adhesion', 0, 2.5, 0.05],
     ['staining', 0, 30, 1],
     ['retention', 0, 0.3, 0.001],
     ['cohesion', 0, 1.5, 0.05],
     ['aging', 1, 30, 1],
     ['delay', 0, 500, 10],
-    ['build', 10, 500, 10],
+    ['build', 10, 2000, 10],
   ]) {
     const label = document.createElement('label');
     label.innerHTML = '<span></span><input type="range">';

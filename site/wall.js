@@ -79,12 +79,16 @@ export function wet(g, settings) {
   g.radius = Math.max(1, size * (0.37 + Math.random() * 0.17));
   g.taper = 1.35 + Math.random() * 1.7;
   g.phase = Math.random() * Math.PI * 2;
-  g.bead = Math.random() < 0.42 ? 0.47 + Math.random() * 0.39 : 0;
   g.stretch = 0.45 + Math.random() * 1.03;
-  // Viscous drag opposes gravity until the meniscus breaks. Heavier drops
-  // slip more readily, as do drops entering a well-worn channel.
-  g.drag = settings.adhesion * (3.3 + 10 / (size + 1)) * (1 - 0.28 * slick);
-  g.contact = settings.adhesion * (0.24 + Math.random() * 0.38) * (1 - 0.32 * g.d);
+  g.tint = g.d < 0.2 ? '#414548' : g.points[0].tint;
+  // Contact friction varies with wetting and surface area relative to mass.
+  // Some paths stay wet to the floor. Others lose contact as the head pulls away.
+  const grip = settings.adhesion * (0.62 + Math.random() * 0.72) * (1 - 0.28 * slick);
+  g.drag = grip * (2.6 + 12 / (size + 1));
+  g.contact =
+    Math.random() < Math.min(0.48, grip * 0.18)
+      ? Infinity
+      : grip * (0.07 + 0.56 * Math.random() ** 1.5) * (1 - 0.32 * g.d);
   g.gravity = settings.gravity;
   // The thin name underline only sheds one row. Give its fewer drops
   // enough weight to develop a trace, including their first point of contact.
@@ -105,6 +109,44 @@ function movement(g, t) {
   return { x, y, v, loose, contactY };
 }
 
+function extension(g, y, v, loose) {
+  const lag = Math.min(36, g.radius ** 2 * 2.4, v * 0.042 * g.stick * g.stretch);
+  return Math.min(y - g.y, lag) * Math.exp(-loose * 20);
+}
+
+// Plan the split in simulation time so skipped frames cannot move the pinch point.
+export function split(g, floor) {
+  if (g.radius < 2.6 || g.contact < 0.18 || Math.random() > 0.5) return;
+  const at = Math.min(g.contact, 0.14 + Math.random() * 0.32);
+  const { y, v } = movement(g, at);
+  const length = extension(g, y, v, 0);
+  if (length < 7 || y >= floor) return;
+
+  const fraction = 0.08 + Math.random() * 0.12;
+  const radius = Math.max(1, g.radius * Math.sqrt(fraction));
+  const offset = length * 0.76;
+  g.split = { at, radius, offset, fraction };
+  const top = y - offset;
+  // Divide the original sediment budget between both drops.
+  let keep = 0;
+  for (let i = 0; i < g.keep; i++) if (Math.random() < fraction) keep++;
+  g.keep = (g.keep || 0) - keep;
+  return {
+    ...g,
+    points: [],
+    split: null,
+    birth: at,
+    y: top,
+    wallRow: Math.max(-1, rowAt(top) - 1),
+    radius,
+    keep,
+    drag: g.drag * (1.65 + Math.random() * 0.8),
+    contact: 0.65 + Math.random() * 0.95,
+    stretch: 0.5,
+    ink: Math.ceil(g.ink * 0.5),
+  };
+}
+
 function mark(g, to) {
   const end = Math.min(H - 1, rowAt(to));
   if (!g.ink || !g.contact || g.wallRow >= end) return;
@@ -123,7 +165,8 @@ function mark(g, to) {
 }
 
 export function land(g, floor) {
-  if (!g.ash) mark(g, Math.min(floor, movement(g, g.contact).contactY));
+  if (g.ash) return;
+  mark(g, g.contact === Infinity ? floor : Math.min(floor, movement(g, g.contact).contactY));
 }
 
 // Soften only the stain texture. Two passes along each axis give the ink
@@ -188,33 +231,51 @@ export function slide(ctx, g, t, height, level) {
   const floor = height - level(Math.round(x));
   mark(g, Math.min(floor, contactY));
   if (y >= floor) return false;
-  const r = g.radius;
-  // The upper contact line lags behind the heavier bulb, stretching into a
-  // narrow thread. Surface tension retracts the thread after detachment.
-  const extension =
-    Math.min(y - g.y, Math.min(37, v * 0.045) * g.stick * g.stretch) * Math.exp(-loose * 17);
-  const neck = Math.max(1, Math.round(extension + r * (0.9 + 0.75 * g.stretch)));
-  const bulb = (r * (1 + 0.09 * Math.sin(g.phase + t * 26))) / (1 + (0.31 * extension) / 24);
-  const beadSize = g.bead ? Math.min(r * 0.48, extension * 0.085) : 0;
-  const tint = g.d < 0.2 ? '#414548' : g.points[0].tint;
+  const sinceSplit = g.split ? t - g.split.at : -Infinity;
+  const separated = sinceSplit >= 0;
+  const r = g.radius * (separated ? Math.sqrt(1 - g.split.fraction) : 1);
+  // Capillary recoil shortens the thread after pinch-off. A detached head
+  // rounds out, with a damped oscillation as the surface relaxes.
+  const recoil = separated ? 1 - 0.76 * Math.exp(-sinceSplit * 14) : 1;
+  const tail = extension(g, y, v, loose) * recoil;
+  const wetness = Math.exp(-loose * 18);
+  const phase = g.phase + t * 11;
+  const pulse = 0.12 * Math.sin(phase + loose * 26) * Math.exp(-loose * 9);
+  const bulb = (r * (1 + pulse)) / Math.sqrt(1 + tail / 36);
+  const neck = Math.max(1, Math.round(tail + r * (1 + wetness * g.stretch * 0.6)));
+  const bead = sinceSplit < 0 && sinceSplit > -0.12 ? g.split.radius * (1 + sinceSplit / 0.12) : 0;
+  const cy = Math.round(y);
+  // Offset the reflection toward the upper left and shade the lower rim.
+  const light = ctx.createRadialGradient(
+    x + 0.5 - bulb * 0.38,
+    cy + 0.5 - bulb * 0.45,
+    0,
+    x + 0.5,
+    cy + 0.5,
+    bulb * 1.38,
+  );
+  const rust = g.d > 0.38;
+  light.addColorStop(0, rust ? '#dab599' : '#cdd2d5');
+  light.addColorStop(0.25, rust ? '#997255' : '#767e83');
+  light.addColorStop(0.53, g.tint);
+  light.addColorStop(0.78, rust ? '#41281d' : '#23272a');
+  light.addColorStop(1, rust ? '#966e53' : '#858b8e');
+  ctx.fillStyle = light;
   for (let j = -Math.round(bulb); j <= neck; j++) {
     const u = j / neck;
-    // A thinning filament may retain a smaller bead above the main drop.
+    const taper = 1.5 + (g.taper - 1.5) * wetness;
     const body =
       j <= 0
         ? bulb * Math.sqrt(Math.max(0, 1 - (j / bulb) ** 2))
-        : bulb * (1 - u) ** g.taper * (1 + u * (g.taper - 0.4));
-    const bead = Math.sqrt(Math.max(0, beadSize ** 2 - (j - neck * g.bead) ** 2));
-    const half = Math.max(0, Math.round(Math.max(body, bead) - 0.42));
-    const span = 2 * half + 1;
-    const left = x - half,
-      top = Math.round(y) - j;
-    ctx.fillStyle = tint;
-    ctx.fillRect(left, top, span, 1);
-    if (span >= 3 && g.d < 0.55) {
-      ctx.fillStyle = '#62676a';
-      ctx.fillRect(left, top, 1, 1);
-    }
+        : bulb * (1 - u) ** taper * (1 + u * (taper - 0.4));
+    const lobe = bead ? Math.sqrt(Math.max(0, bead ** 2 - (j - g.split.offset) ** 2)) : 0;
+    // Ridges move along the wetted contour while the centre of mass falls vertically.
+    const ripple = phase + j * 0.47;
+    const width = Math.max(lobe, body * (1 + 0.17 * wetness * Math.sin(ripple)));
+    const skew = wetness * Math.min(1.1, width * 0.29) * Math.cos(ripple * 0.7);
+    const left = Math.round(skew - width + 0.45);
+    const right = Math.round(skew + width - 0.45);
+    ctx.fillRect(x + left, cy - j, right - left + 1, 1);
   }
   return true;
 }

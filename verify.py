@@ -37,7 +37,7 @@ with sync_playwright() as playwright:
         assert page.evaluate("!getSelection().isCollapsed")
         click("Teaching materials")
         page.wait_for_url("**/teaching/")
-        wait(1500)
+        wait(3500)
         log = page.evaluate(
             "log.filter(([x])=>x>=activated).map(([x,y])=>[Math.round(x-activated),Math.round(y)])"
         )
@@ -77,9 +77,9 @@ with sync_playwright() as playwright:
         click("Next")
         page.wait_for_url("**/teaching-4/")
         assert marker() == origin and not page.locator(".next a").count()
-        click("Previous")
+        click("Prev")
         page.wait_for_url("**/teaching-3/")
-        click("Previous")
+        click("Prev")
         page.wait_for_url("**/teaching-2/")
         page.go_back()
         page.wait_for_selector("text=Trójliść")

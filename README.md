@@ -103,19 +103,19 @@ Use Shift+D to experiment. To keep a change across reloads, edit `settings` near
 | Setting | Default | Effect |
 | --- | ---: | --- |
 | `gravity` | 3600 | Larger values make drops fall faster. |
-| `adhesion` | 1 | More wall drag, longer contact and more stretch at higher values. Zero lets drops fall freely. |
+| `adhesion` | 1.7 | More wall drag, longer contact and more stretch at higher values. Zero lets drops fall freely. |
 | `staining` | 1 | Contact count added per pass. Use 0 to stop adding marks or 15 to preview aging quickly. |
 | `retention` | 0.018 | Base fraction of released material kept on the floor. Try 0.1 to see deposits grow faster. |
 | `cohesion` | 1 | Controls how quickly cells gather into drops. |
 | `aging` | 1 | Multiplies wear from material released and the simulated month increment. |
-| `delay` | 120 | Milliseconds before reconstruction begins. |
-| `build` | 120 | Milliseconds over which new cells appear at random. |
+| `delay` | 200 | Milliseconds before reconstruction begins. |
+| `build` | 1000 | Milliseconds over which new cells appear at random. |
 
 For finer changes in `site/metal.js`, edit `wear()` for visit and time sensitivity, `palette` for colors, and `fall()` for sag and drop motion.
 
 ### Droplets and the wall
 
-A drop gathers from each fragment of a line. Its leading edge slides along the wall under gravity and drag. The trailing edge lingers until the drop breaks free, then retracts. Rust flakes fall independently. In `site/wall.js`, adjust `wet()` for contact duration, taper and stretch, and `slide()` for the bulb and secondary bead. Once formed, each drop keeps the same horizontal center during both wall contact and free fall.
+Each fragment gathers into a drop that travels straight down. In `site/wall.js`, `wet()` samples wall grip and contact duration. Some drops slide all the way down. Others break free and accelerate from their current speed. Adjust the radius threshold and probability in `split()` to control how often a stretched drop leaves a smaller, slower bead behind. The two drops share the original sediment budget. `extension()` controls thread length and `slide()` draws the irregular contour and radial reflection. Rust flakes fall independently.
 
 The 640 × 640 contact map stays centered on the name and starts 32 CSS pixels above its heading box. Each row covers two CSS pixels. Older maps are converted once using the page height at first load. The original viewport dimensions were never saved, so that initial alignment is approximate. In `wet()`, the thin name underline leaves four times the usual ink per contact. In `paintStains()`, the last argument to each `spread()` call controls how far the marks diffuse horizontally or vertically. The text, droplets and pile stay sharp.
 
