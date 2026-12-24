@@ -71,7 +71,7 @@ function courseEntry({ title, file, date, venue }) {
 }
 
 for (const [index, entries] of slices.entries()) {
-  const previous = index ? link('../' + teachingPath(index - 1), 'Previous') : '';
+  const previous = index ? link('../' + teachingPath(index - 1), 'Prev') : '';
   const next = index < count - 1 ? link('../' + teachingPath(index + 1), 'Next') : '';
 
   pages[teachingPath(index)] = `

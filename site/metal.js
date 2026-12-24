@@ -4,13 +4,13 @@ const random = Math.random,
   key = 'aluczak.metal.v3';
 export const settings = {
   gravity: 3600,
-  adhesion: 1,
+  adhesion: 1.7,
   staining: 1,
   retention: 0.018,
   cohesion: 1,
   aging: 1,
-  delay: 120,
-  build: 120,
+  delay: 200,
+  build: 1000,
 };
 
 // Keep the original local splashes and full-width scatter, without a central sink.
