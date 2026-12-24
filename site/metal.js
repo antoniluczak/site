@@ -6,7 +6,7 @@ export const settings = {
   gravity: 3600,
   drift: 0.075,
   staining: 1,
-  retention: 0.018,
+  retention: 1.018,
   aging: 1,
   delay: 200,
   build: 1000,
@@ -128,7 +128,7 @@ export function resize(w, h) {
   // never unlock it, or add material to preserve an existing unlock.
   baseline =
     record.clueHeight ?? Math.max(pile.minimumRise, Math.round(h - layoutBottom - pile.clearance));
-  const word = 'refresh_';
+  const word = 'you must be really bored';
   let x = Math.floor((w - [...word].reduce((n, c) => n + atlas[c][0], 0)) / 2);
   left = x - 1;
   pattern = [];

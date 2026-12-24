@@ -18,9 +18,9 @@ const courses = JSON.parse(readFileSync('teaching.json', 'utf8'));
 
 const sections = {
   about: 'About',
+  honors: 'Achievements',
   teaching: 'Teaching materials',
-  honors: 'Honors and achievements',
-  profiles: 'Profiles',
+  profiles: 'Contact',
 };
 const miko = '<a href="https://mikomath.org/">MIKO</a>';
 const link = (path, label) => `<a data-route href="${path}/">${label}</a>`;
@@ -30,25 +30,30 @@ const navigation = Object.entries(sections)
 
 const pages = {
   '': `
-    <p>Mathematics and computer science<br>University of Warsaw<br>Co-founder of ${miko}</p>
+    <p>Math & CS<br>University of Warsaw<br>Co-founder of ${miko}</p>
     <nav>${navigation}</nav>
   `,
   about: `
-    <p>I study at the University of Warsaw. <br>I co-founded ${miko}.</p>
-    <p>I graduated from Stanisław Staszic <br>High School No. XIV in Warsaw.</p>
-    <h2>Publication</h2>
-    <a href="https://www.deltami.edu.pl/static/files/kupzm/2024/AntoniLuczak.pdf">O Krzywych Apoloniusza w Trójkącie</a>
+    <p>I'm a second year student of the joint degree in computer science and mathematics at the University of Warsaw</p>
+    <p>During high school I mostly did math competitions and research on Euclidean geometry. Here is a funny paper I wrote:</p>
+    <p><a href="https://www.deltami.edu.pl/static/files/kupzm/2024/AntoniLuczak.pdf">On Apollonian Cubics in a Triangle</a></p>
+    <p>Right now I mostly enjoy tinkering with computers and making pretty things </p>
   `,
   honors: `
     <ul>
-      <li>Event and distinction pending <small>Year pending – placeholder</small></li>
+      <li>36th EUCYS - First place</li>
+      <li>76th Polish Math Olympiad - Laureate</li>
+      <li>National round of 36th EUCYS - First place</li>
+      <li>46th Polish Math Research Contest for High School Students - First place</li>
+      <li>75th Polish Math Olympiad - Finalist</li>
+      <li>74th Polish Math Olympiad - Laureate</li>
+      <li>16th Polish Junior Math Olympiad - Laureate</li>
     </ul>
   `,
   profiles: `
     <nav>
       <a href="mailto:antoni.luczak@mikomath.org">antoni.luczak@mikomath.org</a>
-      <a href="https://discordapp.com/users/556191034351157280">Discord</a>
-      <a href="https://www.facebook.com/profile.php?id=100024762285944">Facebook</a>
+      <a href="https://www.linkedin.com/in/antoni-luczak/">Linkedin</a>
     </nav>
   `,
 };
