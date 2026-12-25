@@ -1,61 +1,44 @@
 # Antoni Łuczak
 
-## Publish from GitHub
+## Publish with SCP
 
-Keep the Git checkout and backups **outside the web root**. The public directory only needs the release files, your PDFs and any other intentionally public assets. In these examples `$HOME/public_html` is a placeholder for the directory that currently serves `https://mikomath.org/~aluczak/`. Check the actual path before copying anything. Use the account that owns the site.
+Build on your computer. The VPS only serves static files and needs no Node.js, Python, Git or unzip for this workflow. The examples assume your SSH login is `aluczak@your-vps` and your site lives in `~/public_html`. Substitute your actual SSH host and verify the path first.
 
-### First deployment on the VPS
+### First deployment
 
-The VPS needs Git, Python 3 and unzip for publishing. It serves ordinary static files. No running application process, Node installation, database or rewrite rules are required. The web server should serve directory indexes and JavaScript modules with a JavaScript MIME type.
+1. On the VPS, back up the old website **outside** the public directory. Keep a second copy off the server.
 
-1. Back up the current directory, including hidden files. Check that the backup contains the old homepage, PDFs and any server configuration. Keep a second copy off the VPS.
+   ```sh
+   mkdir -p "$HOME/site-backups"
+   cp -a "$HOME/public_html" "$HOME/site-backups/before-portfolio-$(date +%Y%m%d-%H%M%S)"
+   ```
 
-    ```sh
-    WEB="$HOME/public_html"
-    mkdir -p "$HOME/site-backups"
-    cp -a "$WEB" "$HOME/site-backups/before-portfolio-$(date +%Y%m%d-%H%M%S)"
-    ```
+2. On your computer, install Node.js with npm and Python 3. From the repository directory, run `npm ci` once after cloning and again if the lockfile changes.
+3. Build and upload using the commands below. Check the homepage, a direct visit to `/~aluczak/teaching-2/`, the paper and a teaching PDF. Shift+D should do nothing in production.
 
-2. Clone into a separate directory and inspect the release contents before publishing.
+### Every update
 
-    ```sh
-    git clone https://github.com/antoniluczak/site.git "$HOME/portfolio-src"
-    cd "$HOME/portfolio-src" && python3 release.py && unzip -l portfolio-vps.zip
-    ```
+Edit `build.mjs` for the page text, `teaching.json` for the teaching list or `site/metal.js` for simulation settings. Put new PDFs directly in `site/` before building.
 
-3. Check for filename conflicts. Keep the existing PDFs in place, including the original filenames and case. Move obsolete HTML, CSS and scripts that are no longer needed out of the web root once backed up. Preserve any required server configuration. If an old index file has priority over `index.html`, move it to the backup area.
+```sh
+npm run release
+```
 
-    ```sh
-    cd "$HOME/portfolio-src" && unzip -o portfolio-vps.zip -d "$WEB"
-    ```
+This regenerates the HTML and produces both `public_html/` and `portfolio-vps.zip` locally. The directory includes the PDFs and excludes the development panel. Keep both generated outputs together locally. The builder checks the previous ZIP before replacing the directory so it can catch manual edits. Edit the sources only. Neither output belongs in Git.
 
-4. Refresh the homepage. Test a direct load of `/~aluczak/teaching-2/`, a PDF link and a return to the homepage. Shift+D should do nothing in production. The ZIP strips the development code. Serving the checkout directly would expose the development panel.
-
-### Subsequent updates
-
-**Locally**, edit `build.mjs` for page content, `teaching.json` for the teaching list or `site/metal.js` for simulation settings. Run `npm ci` once after cloning and again if the lockfile changes. Rebuild and preview with `npm run build && npm start`. After testing, stop the preview with Ctrl+C and commit the source and generated site together.
+Optionally preview the production build with `python3 -m http.server 3000 --directory public_html`. Open http://localhost:3000/ and stop the server with Ctrl+C after testing.
 
 ```sh
 git add build.mjs teaching.json site/
 git diff --cached --stat
 git commit -m "feat: update teaching materials"
 git push origin main
+scp -r public_html aluczak@your-vps:
 ```
 
-Upload any new PDF separately to the existing public directory before publishing the links. For example, run `scp fp2.pdf aluczak@your-vps:public_html/` with your own SSH host and path. The current generator links to PDFs at `https://mikomath.org/~aluczak/`.
+The colon targets your remote home directory. This copies the local folder into `~/public_html/`. Using `aluczak@your-vps:public_html/` as the destination for the whole folder could create a second nested `public_html/`. For a build and upload in one step, use `npm run release && scp -r public_html aluczak@your-vps:`.
 
-**On the VPS**, run the following after each push. Adjust the destination once to match your server.
-
-```sh
-cd "$HOME/portfolio-src" &&
-  git pull --ff-only origin main &&
-  python3 release.py &&
-  unzip -o portfolio-vps.zip -d "$HOME/public_html"
-```
-
-The Python script packages the committed `site/` without the development UI. The ZIP is generated locally on the VPS and ignored by Git. Extraction overwrites matching files and leaves unrelated files alone. If a route disappears, remove its obsolete generated HTML separately after checking for other files. Avoid a blanket sync with deletion because the teaching PDFs live outside Git. To roll back a later update, revert the offending commit locally, push and repeat the same deployment. For the original site, restore the verified backup.
-
-For manual deployment without Git on the VPS, run `npm run release` locally and upload the extracted **contents** of `portfolio-vps.zip`, including subdirectories.
+SCP overwrites matching files. It leaves unrelated files, old routes and server configuration in place. After verifying the backup and new deployment, move obsolete pages and assets out of the web root if needed. Keep any required server configuration. To roll back, restore the backup or build and upload a previous Git revision.
 
 ## Optional local preview
 
@@ -136,9 +119,9 @@ Edit only [teaching.json](teaching.json). Copy an entry to the top of the list f
 }
 ```
 
-Use the PDF filename without the extension. For example, `fp2` links to `https://mikomath.org/~aluczak/fp2.pdf`.
+Use the PDF filename without the extension. For example, `fp2` requires `site/fp2.pdf`. Relative links work in local previews and preserve the original public URLs. A missing or invalid linked PDF stops the build.
 
-Run `npm run build` to preview the changes locally, or `npm run release` to rebuild and package them for upload. The generator groups the entries four at a time, updates the counters and links, reserves space for the tallest page and removes obsolete local pages. If the archive shrinks, remove obsolete numbered pages from the VPS too. Uploading a ZIP over existing files leaves old files in place.
+Run `npm run build` to preview the changes locally, or `npm run release` to rebuild and package them for upload. The generator groups the entries four at a time, updates the counters and links, reserves space for the tallest page and removes obsolete local pages. If the archive shrinks, remove obsolete numbered pages from the VPS too. SCP leaves old files in place.
 
 ## Project structure
 
@@ -152,7 +135,8 @@ Run `npm run build` to preview the changes locally, or `npm run release` to rebu
 | `site/app.js` | DOM measurements, native selection, canvas drawing, navigation and developer controls. In `navigate()`, the current number and list change while shared links, slash and total keep their original elements and material. |
 | `site/metal.js` | Physics, corrosion, sediment, cleanup and browser storage. |
 | `site/wall.js` | Saved wall texture and faint traces from falling ash. |
-| `release.py` | Creates the static upload archive with the development UI removed. |
+| `site/*.pdf` | Teaching materials, the current paper (`eucys.pdf`) and the earlier linked version (`AntoniLuczak.pdf`). |
+| `release.py` | Produces the upload directory and ZIP with the development UI removed. |
 | `type.py` | Original bitmap glyph source. Run with Python and FontTools installed to regenerate `site/type.ttf` and `site/atlas.js`, then run `node build.mjs`. |
 | `verify.py` | Chromium checks for layout, navigation and material behavior. |
 

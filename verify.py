@@ -35,7 +35,7 @@ with sync_playwright() as playwright:
         wait(150)
         page.locator("h1").dblclick()
         assert page.evaluate("!getSelection().isCollapsed")
-        click("Teaching materials")
+        page.locator('a[href="teaching/"]').click()
         page.wait_for_url("**/teaching/")
         wait(3500)
         log = page.evaluate(
@@ -174,7 +174,7 @@ with sync_playwright() as playwright:
         test.evaluate("async r => (await import('/metal.js')).settings.retention = r", rate)
         test.keyboard.press("Shift+D")
         assert test.evaluate("async () => (await import('/metal.js')).settings.retention") == rate
-        test.get_by_text("Teaching materials", exact=True).click()
+        test.locator('a[href="teaching/"]').click()
         test.wait_for_selector(".courses")
         result = test.evaluate('JSON.parse(localStorage["aluczak.metal.v3"])')
         settled = sum(result["depths"])

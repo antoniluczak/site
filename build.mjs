@@ -28,6 +28,19 @@ const navigation = Object.entries(sections)
   .map(([path, label]) => link(path, label))
   .join('\n');
 
+function pdfPath(file) {
+  const name = file + '.pdf';
+  if (
+    /[/\\]/.test(name) ||
+    !readFileSync('site/' + name)
+      .toString('ascii', 0, 5)
+      .startsWith('%PDF-')
+  ) {
+    throw new Error('Invalid PDF: ' + name);
+  }
+  return '../' + encodeURIComponent(name);
+}
+
 const pages = {
   '': `
     <p>Math & CS<br>University of Warsaw<br>Co-founder of ${miko}</p>
@@ -36,7 +49,7 @@ const pages = {
   about: `
     <p>I'm a second year student of the joint studies in computer science and mathematics at the University of Warsaw</p>
     <p>During high school I mostly did math competitions and research on Euclidean geometry. Here is a funny paper I wrote:</p>
-    <p><a href="https://mikomath.org/~aluczak/eucys.pdf">On Apollonian Cubics in a Triangle</a></p>
+    <p><a href="${pdfPath('eucys')}">On Apollonian Cubics in a Triangle</a></p>
     <p>Right now I mostly enjoy tinkering with computers and making pretty things </p>
   `,
   honors: `
@@ -66,7 +79,7 @@ const slices = Array.from({ length: count }, (_, i) =>
 const teachingPath = (index) => (index ? 'teaching-' + (index + 1) : 'teaching');
 
 function courseEntry({ title, file, date, venue }) {
-  const url = `https://mikomath.org/~aluczak/${encodeURIComponent(file)}.pdf`;
+  const url = pdfPath(file);
   return `
     <li>
       <a href="${url}">${title}</a>
