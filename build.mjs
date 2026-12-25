@@ -18,8 +18,8 @@ const courses = JSON.parse(readFileSync('teaching.json', 'utf8'));
 
 const sections = {
   about: 'About',
-  honors: 'Achievements',
-  teaching: 'Teaching materials',
+  honors: 'Selected Achievements',
+  teaching: 'Teaching materials (in polish)',
   profiles: 'Contact',
 };
 const miko = '<a href="https://mikomath.org/">MIKO</a>';
@@ -36,7 +36,7 @@ const pages = {
   about: `
     <p>I'm a second year student of the joint studies in computer science and mathematics at the University of Warsaw</p>
     <p>During high school I mostly did math competitions and research on Euclidean geometry. Here is a funny paper I wrote:</p>
-    <p><a href="https://www.deltami.edu.pl/static/files/kupzm/2024/AntoniLuczak.pdf">On Apollonian Cubics in a Triangle</a></p>
+    <p><a href="https://mikomath.org/~aluczak/eucys.pdf">On Apollonian Cubics in a Triangle</a></p>
     <p>Right now I mostly enjoy tinkering with computers and making pretty things </p>
   `,
   honors: `
